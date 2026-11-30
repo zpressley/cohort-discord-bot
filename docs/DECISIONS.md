@@ -7714,3 +7714,197 @@ Measured (the probe, Germania, no AI): every line above reads as two
 orders or asks the right question; `npm test` 1236 pass; `npm run soak`
 every battle ends. Lines in the interpreter tests and the AI bench read
 the same as before, but for the questions' wording and the cases above.
+
+## Rulings, November 30, 2026 (broken troops run too fast)
+
+Zach, playing a live battle on his phone:
+
+- "Broken troops seem to become the fastest troops in the game and sprint past you."
+
+### What was found, and how flight was slowed (Claude's choices, open to change)
+
+Measured against main at dc344f3 before anything was changed, then the
+same seeds after. The harness is new: `src/harness/flight-league.js`, the
+fairness measure of November 28 ("How sharing a tile and passing through
+were restored": two computer armies of one faction, 400 battles a field
+and kind with the west called red and 400 with it called blue, a night or
+a draw a half), which also reads every tick's movement. Its before column
+reproduces that table to the tenth (Crownhill 47.8%, the fords 48.3%, ...).
+
+**Was flight faster? No, not tile for tile.** A broken unit runs on the
+same budget as a march at full pace (`movementRange`, after crowding), pays
+the same terrain costs and crowding, crosses fords and bridges the same
+way, and is cut at the budget the same way. Measured on a field built for
+it, the same unit over the same ground, tiles in each ten minutes:
+
+| | open | road | woods | ford |
+|---|---|---|---|---|
+| foot marching at full pace | 3 | 6 | 1 | 2, then 3 |
+| foot marching carefully | 1 | 3 | 1 | 1 |
+| foot broken | 3 | 6 | 1 | 2, then 3 |
+| horse marching at full pace | 5 | 10 | 2 | 4, then 5 |
+| horse marching carefully | 2 | 5 | 1 | 2 |
+| horse broken | 5 | 10 | 2 | 4, then 5 |
+
+So the replay's foot unit that covered 6 tiles was on a road: a road costs
+half (`map/terrain.js`), and foot march 6 tiles of it too. Wind slows no
+march (fatigue weakens a unit only in a fight), so it slows no flight; left
+out, as directed.
+
+**What made it look like a sprint**, in the 8,800 battles:
+- *It always runs flat out; a march seldom does.* Foot running spent 2.74
+  of its 3 points of ground each ten minutes; foot marching under orders
+  spent 1.95 on roads and 2.56 in the open, for marches stop short: at the
+  place, beside an enemy, among friends. On a road, foot running covered
+  5.1 tiles a tick on average against 3.7 for foot marching; horse 8.2
+  against 4.9.
+- *It takes the road.* Its way home is the cheapest way, and a road is
+  half price: 71% of the ticks foot ran were mostly on a road, against
+  58% of its marching ticks.
+- *It paid nothing to leave a fight.* A formed unit stepping out of a
+  fight loses a point of ground (`DISENGAGE.MOVE_COST`): foot 2 tiles, not
+  3. A unit that broke in the fight ran its full 3 the next ten minutes:
+  the one way flight was faster than a march over the same ground.
+- *It never stops*, where a unit looking for a fight stops beside the
+  first enemy. Kept: running men do not stop for the enemy.
+- *Running past the enemy cost nothing.* Pursuit fell only on a broken
+  unit beside a formed enemy at the end of its ten minutes. In 16% of the
+  ticks a unit ran, it went by within a tile of a formed enemy unit and
+  ended out of his reach, untouched; in 4.5% it got past one altogether
+  (it began farther from its own edge than an enemy no more than two
+  tiles to either side of its line, and ended nearer), in 3,340 of the
+  8,800 battles. Raven Ridge's gap 6.1% of ticks, Greywater 6.7 to 7.6%.
+- *Nobody could ride it down.* An attack ordered on a broken unit by name
+  is dropped (`quarryGone`: broken units are not targets), and a unit
+  pressing the enemy that comes up beside a running one stops there, as on
+  meeting any enemy, while the runner steps on, so it never ended beside
+  it. On open ground, horse pressing after broken foot from 1, 2 or 4
+  tiles behind followed it to its edge, 2 to 4 tiles short at the end of
+  every ten minutes, and cut down no one; foot after foot the same.
+- The tick it breaks it moves no farther than any loser: it marched (as
+  any unit), and is pushed back a tile with the others who lose; it runs
+  from the next tick.
+- Before it rallies a unit ran 8 to 10 tiles (median 8 or 9) for 16 to 23
+  minutes (median 20), the same on every field.
+
+**What was changed.**
+- *A broken unit pays for leaving the fight it broke in* the same point
+  of ground a unit marching out of one pays (`battle.js`, the `engaged`
+  given to the movement; no parting blow, for it is pursued instead). It
+  now covers no more ground in ten minutes than it could have marched over
+  the same ground. Tested: "a broken unit covers no more ground in ten
+  minutes than it could have marched over the same ground" (foot and
+  horse, on open ground, road, woods and over a ford) and "a broken unit
+  leaving the fight it broke in pays for leaving it, as a unit marching
+  out of one does".
+- *Running past the enemy costs.* Every formed enemy unit not in a fight
+  of its own that a broken unit comes within a tile of as it runs (on its
+  steps, or on the enemy's) cuts at it, once a tick, after those beside it
+  at the end and no more than `PURSUIT.MAX_PURSUERS` in all
+  (`simultaneous.js` reports `passedBy`; `applyPursuit` in `battle.js`).
+  The blow is the pursuit blow, a tenth of its men
+  (`PURSUIT.PASSING_FRACTION`, 0.10, a number of its own so it can be
+  tuned alone); the `pursuit` event says `passing`, and the report "as
+  they ran past". So horse going after broken foot now rides it down: from
+  1 to 4 tiles behind it cut down 16 to 20 of 60 men in twelve ticks,
+  where it cut down none. Horse that breaks still outruns foot (its pace
+  is its own march). Tested: "a broken unit that runs past a formed enemy
+  within a tile is cut at as it goes by, once", "an enemy in a fight of
+  its own does not cut at a broken unit running past it", "no more than
+  PURSUIT.MAX_PURSUERS enemies cut at a broken unit in ten minutes,
+  however many it runs past", "horse that breaks still outruns foot going
+  after it ...", "horse going after broken foot comes up beside it as it
+  runs, and cuts at it".
+- *Not through a gap.* Its way home never takes a tile between two
+  formed enemy units a tile apart (one beside it on either side) while
+  there is another way home; with none, it goes through rather than stand
+  (`flightPath`). It still never enters an enemy's tile, and still prefers
+  ways clear of the enemy (`FLIGHT.BESIDE_ENEMY`, unchanged). Tested: "a
+  broken unit does not run through a gap between two enemy units a tile
+  apart when another way is open", "a broken unit with no other way home
+  runs through a gap ... rather than stand".
+- *Wind*: nothing, as above. Tested: "wind slows neither a march nor
+  flight ...".
+
+*Guessed*: Zach's words read as "broken men are no faster than formed
+men". The other reading is that men who have thrown down their shields do
+run a little faster than a formed march; then flight's budget would be
+raised a little and the cost of running past the enemy kept. Also
+guessed: "not in a fight of its own" counts a unit fighting as the ten
+minutes opened or by their end; the unit that broke it is in that fight,
+and has had its blow at the break.
+
+**Before and after** (the same 8,800 battles; men lost running are all
+pursuit, the blow as it breaks with the rest):
+
+| Field, kind | west before | west after | red-west / blue-west after | minutes, median (mean) | men lost running a battle | rallied a battle | got past a formed enemy, % of ticks running |
+|---|---|---|---|---|---|---|---|
+| Crownhill, pitched | 47.8% | 46.1% | 49.0 / 43.3 | 170 (183) -> 170 (184) | 48.5 -> 54.7 | 5.95 -> 5.84 | 3.3 -> 2.6 |
+| Crownhill, the fords | 48.3% | 47.6% | 47.5 / 47.8 | 220 (272) -> 220 (279) | 34.8 -> 37.3 | 5.54 -> 5.43 | 3.9 -> 3.1 |
+| Ashford, pitched | 45.3% | 44.8% | 46.0 / 43.6 | 150 (172) -> 150 (172) | 47.3 -> 52.4 | 6.14 -> 5.94 | 2.1 -> 1.2 |
+| Ashford, the bridge | 49.1% | 48.7% | 48.9 / 48.5 | 130 (146) -> 130 (145) | 34.2 -> 37.0 | 5.62 -> 5.51 | 3.2 -> 2.4 |
+| Thornwood, pitched | 50.6% | 49.5% | 53.5 / 45.5 | 150 (176) -> 150 (175) | 53.7 -> 58.7 | 6.18 -> 5.88 | 1.4 -> 1.1 |
+| Thornwood, the knoll | 48.3% | 47.9% | 48.3 / 47.6 | 120 (133) -> 120 (129) | 45.2 -> 48.2 | 5.28 -> 5.10 | 2.1 -> 1.5 |
+| Raven Ridge, pitched | 48.9% | 48.2% | 49.1 / 47.3 | 210 (221) -> 210 (220) | 49.1 -> 56.3 | 6.55 -> 6.32 | 3.6 -> 2.7 |
+| Raven Ridge, the gap | 47.3% | 47.6% | 46.6 / 48.5 | 120 (142) -> 120 (140) | 40.2 -> 43.2 | 5.76 -> 5.60 | 6.1 -> 3.5 |
+| Greywater, pitched | 46.4% | 44.7% | 47.9 / 41.5 | 170 (209) -> 170 (211) | 116.7 -> 130.1 | 12.13 -> 12.01 | 7.6 -> 6.0 |
+| Greywater, Elderby | 49.3% | 48.9% | 51.5 / 46.3 | 180 (220) -> 180 (220) | 116.6 -> 126.6 | 12.60 -> 12.21 | 6.7 -> 5.3 |
+| Greywater, camps | 47.4% | 45.8% | 48.8 / 42.8 | 390 (469) -> 380 (456) | 305 -> 314 | 21.6 -> 21.1 | 4.5 -> 4.0 |
+
+- *Fairness*: Ashford pitched (44.8%) and Greywater pitched (44.7%) read
+  under 45%. Measured again with 2,400 battles each, before and after:
+  Greywater pitched 44.8% before and 44.8% after, Ashford pitched 45.4%
+  and 45.1%. Flight did not tip them; Greywater's pitched battle stood at
+  the edge already. Forming-up places not moved; left, and reported.
+- *Battle length*: the same within ten minutes on every field. *How they
+  end* (of 800): much as before; Ashford's bridge by the ground 291 -> 261
+  and by an army broken 492 -> 524; Thorn Knoll by the ground 139 -> 122;
+  Greywater's camps an army collapsed 337 -> 383.
+- *Men lost running*, every battle together: 81.0 -> 87.2 a battle (+8%).
+  Those cut down after the ten minutes a unit broke in (the blow as it
+  breaks aside) rose more, from a small start: 2.8 -> 8.4 a battle on
+  Crownhill, 2.3 -> 9.4 on Raven Ridge, 3.4 -> 13.2 on Greywater (camps
+  140 -> 154). Routs are not twice as bloody, so the pursuit numbers were
+  not softened. *Guessed*: the other reading of "losses in flight" counts
+  only those after the break, which more than doubled; then
+  `PASSING_FRACTION` would go down to about 0.03.
+- *Rallying*: 8.48 -> 8.26 a battle; units ran 8 to 10 tiles before
+  rallying, as before, for 20 to 25 minutes (16 to 23 before).
+- *Running past*: got past a formed enemy in 4.5% -> 3.6% of the ticks
+  running; went by one within a tile and ended out of reach 16.3% ->
+  13.6% (this counts enemies in a fight of their own, who do not cut at
+  it); cut at as it went by 9,773 times in the 8,800 battles.
+- *Ground covered running*: foot on a road 5.06 -> 4.35 tiles a tick, in
+  the open 2.65 -> 2.36; horse on a road 8.22 -> 7.62. Marching unchanged.
+- *Battles that come to nothing* (`no-fight.js`, 570): nothing 0 -> 0,
+  night 5 -> 6, two quiet hours 1 -> 3.
+- *Characters* (`character-league.js --rounds 4`, against the field):
+  steady 46 -> 49%, bold 47 -> 48%, cautious 56 -> 54%.
+- *The Commander taken* (`captive-league.js --battles 2000 --policy
+  wait`): 1 in 23.3 before; with `COMMANDER.CAUGHT` at 0.06 it rose to 1
+  in 19.6, for he is caught running more often. Set to 0.055: 1 in 21.7
+  (0.05 gave 1 in 24.1). In the ruled band of 19 to 24.
+- `npm run balance`: unchanged, every line (a duel has no flight).
+- *The soak*: one battle with no day (Thornwood, Samnium against Sarmatia
+  led by a cautious Commander, red a Commander who only advances, seed 55)
+  went past 200 player turns: a band of horse archers giving ground before
+  foot and shooting, while the rest of its army stood shaken. It ends at
+  254. Slow, not stuck; the soak's limit is raised to 300, with the reason
+  in its header.
+
+**Fingerprints retaken** (old values in their headers):
+`attack-named-unchanged`, `asked-unchanged`, `messengers-unchanged`,
+`follow-unchanged`, and `camps.test.js`'s battles without camps. **Tests
+whose seeded battles moved**, the smallest change each: `big-map.test.js`,
+the levy that flees off a 2 km field starts a tile further east (from
+where it stood it now rallies a tile short of the edge); in `src/web`,
+`night.test.js`'s man who ran, Thornwood seed 263 -> 1382 (of seeds 1 to
+3000 the first in which a unit of his runs off the field in the day and
+night ends the battle), and `battle.browser.js`'s labels at a fight on
+Greywater, seed 7 -> 8 (the enemy counter it taps was no longer clear of
+the others).
+
+**Left undone**: a unit cannot be ordered to chase a broken enemy by name
+(the order is dropped as `quarryGone`, a choice of its own); horse
+pressing the enemy now rides down a runner in its way, but no one goes
+after one on purpose. Greywater's pitched battle at 44.8% for the west.

@@ -217,7 +217,7 @@ function wordEvent(event) {
     case 'rout': return `${event.unitId} BREAKS and runs from ${event.by}`
     case 'pursuit':
       return `${event.by} cuts down ${event.killed} of the fleeing ${event.unitId}` +
-        (event.trapped ? ' — they are cornered' : '')
+        (event.trapped ? ' — they are cornered' : event.passing ? ' as they run past' : '')
     case 'fled': return `${event.unitId} escapes the field with ${event.strength} men`
     case 'volley': return `${event.by} shoots at ${event.unitId}: ${event.killed} fall`
     case 'thrown': return `${event.by} throw their ${KIT.weapon[event.weapon] ?? event.weapon} at ${event.unitId}: ${event.killed} fall`

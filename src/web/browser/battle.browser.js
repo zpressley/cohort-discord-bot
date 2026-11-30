@@ -1210,7 +1210,10 @@ test('on a phone, Crownhill opens on your army with a mark at the edge pointing 
 
 test('on a phone, at a fight on Greywater, no label is under 11 px or lies on another: units in one fight share one, and a tap names them', { skip }, async () => {
   await withApp(async ({ base, browser, errors, store }) => {
-    const seat = store.muster({ opponent: 'standing', side: 'red', seed: 7, map: 'greywater', faction: 'rome', enemyFaction: 'macedon' }).seats.red
+    // (Seed 8, not 7, since broken units pay for leaving a fight and are cut
+    // at running past the enemy, November 30: with seed 7 the enemy counter
+    // the test taps was no longer clear of the others.)
+    const seat = store.muster({ opponent: 'standing', side: 'red', seed: 8, map: 'greywater', faction: 'rome', enemyFaction: 'macedon' }).seats.red
     for (let i = 0; i < 12; i++) {
       await store.submit(seat, i === 0 ? 'everyone advance' : '')
       const v = store.view(seat)

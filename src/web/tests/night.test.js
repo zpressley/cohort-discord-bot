@@ -179,7 +179,11 @@ test('the next day, men who ran come back to the standards in the night; the dea
     // (Seed 263, not 2, since units of one side pass through one another,
     // November 28: of seeds 1 to 360 it is the one in which a unit of his
     // runs off the field in the day and night ends the battle.)
-    const made = (await app.api('POST', '/api/battles', { opponent: 'standing', side: 'red', seed: 263, map: 'thornwood', faction: 'rome', enemyFaction: 'carthage', turnLimit: 10, kind: 'ground' })).body
+    // (Seed 1382, not 263, since a broken unit pays for leaving its fight
+    // and is cut at running past the enemy, November 30: of seeds 1 to 3000
+    // it is the first in which a unit of his runs off the field in the day
+    // and night ends the battle.)
+    const made = (await app.api('POST', '/api/battles', { opponent: 'standing', side: 'red', seed: 1382, map: 'thornwood', faction: 'rome', enemyFaction: 'carthage', turnLimit: 10, kind: 'ground' })).body
     const game = await untilNight(app, store, made.seats, 'everyone advance on the enemy')
     assert.equal(game.outcome.reason, 'night fell')
     const ran = game.battle.fledUnits.filter(u => u.side === 'red' && u.strength > 0)
