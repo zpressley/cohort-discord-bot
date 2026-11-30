@@ -628,6 +628,25 @@ const HEART = {
   MORALE: 8
 }
 
+// Men who are winning do not break (ruled 2026-11-30: "Seems off to have
+// killed 3x the men but broke for some reason"; combat/resolve.js,
+// winning). A unit that in one ten minutes of fighting has felled RATIO
+// times the men it lost or more, at least MIN_KILLED of them, and was not
+// driven back, does not break in that ten minutes, and its heart does not
+// fall below the rout line. Counted over all its fights that ten minutes,
+// missiles and thrown weapons included. And what it does to the enemy
+// gives heart back: HEART for each hundredth of the enemy unit's men it
+// fells (beside MORALE.CASUALTY_COEF, which takes 5.5 for each hundredth of
+// its own), never above the heart it came to the field with. Claude's
+// values, open to change; measured with harness/heart-league.js (docs/
+// DECISIONS.md, "What was found, and how winning a fight was made to
+// count").
+const WINNING = {
+  RATIO: 2,
+  MIN_KILLED: 3,
+  HEART: 1
+}
+
 // The end of the day (ruled 2026-11-23: "add a cap to the battle at end of
 // day like 40 turns"): a battle mustered from the app is over after this
 // many player turns, and (until 2026-11-24) the side that lost the smaller
@@ -1013,6 +1032,7 @@ module.exports = {
   PACE,
   RALLY,
   HEART,
+  WINNING,
   COMMANDER,
   TRAINING,
   DAY,

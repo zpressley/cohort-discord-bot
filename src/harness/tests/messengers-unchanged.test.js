@@ -71,6 +71,10 @@
 // one another again, the marching in column withdrawn (ruled November 28;
 // docs/DECISIONS.md, "How sharing a tile and passing through were
 // restored"). They were f4b9ff0f 22 (crownhill 1), 8ae0423b 22 (crownhill 2), 5ec857e2 13 (ashford 1), 61de1d55 16 (ashford 2).
+//
+// Retaken when men who are winning stopped breaking, and winning a fight
+// gave heart back (ruled November 30; docs/DECISIONS.md, "What was found,
+// and how winning a fight was made to count"). They were bcf8f64c 23 (crownhill 1), 8c2de55a 23 (crownhill 2), 314de46b 20 (ashford 1), 758c7e07 18 (ashford 2).
 
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
@@ -88,10 +92,10 @@ function fingerprint(text) {
 }
 
 const BEFORE = {
-  'crownhill 1': 'bcf8f64c 23',
-  'crownhill 2': '8c2de55a 23',
-  'ashford 1': '314de46b 20',
-  'ashford 2': '758c7e07 18'
+  'crownhill 1': '35dab7a8 24',
+  'crownhill 2': '9d3216b 24',
+  'ashford 1': 'df76ca23 18',
+  'ashford 2': 'e5e602fb 18'
 }
 
 test('a battle with no Commander on the field runs exactly as before riders, event for event', () => {

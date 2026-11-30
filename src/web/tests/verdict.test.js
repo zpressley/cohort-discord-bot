@@ -24,10 +24,11 @@ async function finished(seed) {
 }
 
 test('the verdict tells which of your units broke, and what became of each: rallied, left the field, destroyed or still fleeing', async () => {
-  // Seed 8 (1 until units of one side passed through one another,
-  // November 28; 9 until ties of who steps first were a seeded draw,
-  // November 25): his horse broke and rallied; the enemy's horse broke.
-  const { tent, game } = await finished(8)
+  // Seed 24 (8 until men who are winning stopped breaking, November 30; 1
+  // until units of one side passed through one another, November 28; 9
+  // until ties of who steps first were a seeded draw, November 25): his
+  // horse broke and rallied; enemy units broke, and he saw it.
+  const { tent, game } = await finished(24)
   assert.equal(tent.battle.status, 'finished')
   const routed = (side) => [...new Set(game.battle.log.all().filter(e => e.type === 'rout' && e.unitId.startsWith(side)).map(e => e.unitId))]
   const mine = tent.verdict.sides.red
@@ -42,7 +43,7 @@ test('the verdict tells which of your units broke, and what became of each: rall
 })
 
 test('the verdict\'s men add up: standing, fallen and those who left the field are the men each side went in with', async () => {
-  const { tent } = await finished(8)
+  const { tent } = await finished(24)
   for (const [side, n] of Object.entries(tent.verdict.sides)) {
     assert.equal(n.standing + n.fallen + n.fled, n.start, side)
     assert.equal(n.standingSaid, `${n.standing} of ${n.start}`)
@@ -51,7 +52,7 @@ test('the verdict\'s men add up: standing, fallen and those who left the field a
 })
 
 test('fog of war, the verdict: the enemy\'s units that broke are only those his side saw, by the names he knows, and nothing of what became of them', async () => {
-  const { tent, game } = await finished(8)
+  const { tent, game } = await finished(24)
   const theirs = tent.verdict.sides.blue
   const routed = new Set(game.battle.log.all().filter(e => e.type === 'rout' && e.unitId.startsWith('blue_')).map(e => e.unitId))
   assert.ok(theirs.broke.length <= routed.size)

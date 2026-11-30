@@ -20,6 +20,7 @@ const { FOLLOW_WORDS } = require('./words')
 const { HELD_BACK } = require('./words')
 const { REPORT } = require('./words')
 const { CAMP } = require('./words')
+const { BROKE_WHY } = require('./words')
 
 // Where a tile is, in words: the feature it is part of, or the nearest
 // feature with a name, or open ground near the nearest feature.
@@ -95,7 +96,14 @@ function visibleEvents(events, { ownIds, seenEnemyIds, side = null }) {
     }
     const ids = involved(e)
     return ids.some(id => ownIds.has(id)) || (ids.length > 0 && ids.every(id => seenEnemyIds.has(id)))
-  })
+  }).map(e => (ownIds.has(e.unitId) ? e : unseenWhy(e)))
+}
+
+// Why an enemy unit broke is told only as far as it could be seen
+// (words.js, BROKE_WHY.seen): not how worn or shaken his men were.
+function unseenWhy(e) {
+  if (e.type !== 'rout' || !e.why || BROKE_WHY.seen.includes(e.why)) return e
+  return { ...e, why: null }
 }
 
 /**
@@ -211,7 +219,7 @@ function summarise(events) {
 // The events anyone may hear of, whoever is reading: for a report shown to
 // both commanders at once (the two-player hotseat screen).
 function publicEvents(events) {
-  return events.filter(e => !PRIVATE.has(e.type) && !UNTOLD.has(e.type))
+  return events.filter(e => !PRIVATE.has(e.type) && !UNTOLD.has(e.type)).map(unseenWhy)
 }
 
 // One event as a plain fact the model can retell: names and places. Names
@@ -306,7 +314,7 @@ function plainFact(map, event, howMany = countAll) {
     case 'followLost': return (FOLLOW_WORDS.lost[event.why] ?? FOLLOW_WORDS.lost.gone)(event.unitId, event.on)
     case 'volley': return `${event.by} shot at ${event.unitId}` + (event.killed ? `, felling ${men(event.killed)}` : ', to little effect')
     case 'thrown': return `${event.by} ${THROWN_WORDS.threw(event.weapon, event.unitId)}` + (event.killed ? `, felling ${men(event.killed)}` : ', to little effect')
-    case 'rout': return `${event.unitId} broke and fled from ${event.by}`
+    case 'rout': return `${event.unitId} broke${BROKE_WHY.own(event.why)} and fled from ${event.by}`
     case 'pursuit': return `${event.by} cut down ${event.killed} of the fleeing ${event.unitId}` + (event.trapped ? ', who were cornered' : '')
     case 'commanderTaken': return `the Commander riding with ${event.unitId} was taken by ${event.by}`
     case 'commanderKilled': return `the Commander riding with ${event.unitId} was killed in the fight with ${event.by}`
@@ -414,7 +422,7 @@ function digest(events, { map, ownIds, whereIs = () => null }) {
   const units = new Map()
   const of = (id) => {
     if (!units.has(id)) {
-      units.set(id, { id, foes: [], lost: 0, killed: 0, morale: null, broke: null, lostInFlight: 0, left: null, destroyed: false, brokeEnemies: [], cutDown: 0, drove: [], drivenBy: [], met: [], shotAt: [], felled: 0, shotBy: [], lostToFire: 0, threw: null, threwAt: [], felledThrown: 0, thrownBy: null, thrownFrom: [], lostToThrown: 0 })
+      units.set(id, { id, foes: [], lost: 0, killed: 0, morale: null, broke: null, brokeWhy: null, enemyWhy: {}, lostInFlight: 0, left: null, destroyed: false, brokeEnemies: [], cutDown: 0, drove: [], drivenBy: [], met: [], shotAt: [], felled: 0, shotBy: [], lostToFire: 0, threw: null, threwAt: [], felledThrown: 0, thrownBy: null, thrownFrom: [], lostToThrown: 0 })
     }
     return units.get(id)
   }
@@ -439,8 +447,8 @@ function digest(events, { map, ownIds, whereIs = () => null }) {
     } else if (e.type === 'contact') {
       for (const [mine, theirs] of [[e.aId, e.bId], [e.bId, e.aId]]) if (ownIds.has(mine)) add(of(mine).met, theirs)
     } else if (e.type === 'rout') {
-      if (ownIds.has(e.unitId)) of(e.unitId).broke = e.by
-      else if (ownIds.has(e.by)) add(of(e.by).brokeEnemies, e.unitId)
+      if (ownIds.has(e.unitId)) { of(e.unitId).broke = e.by; of(e.unitId).brokeWhy = e.why ?? null }
+      else if (ownIds.has(e.by)) { add(of(e.by).brokeEnemies, e.unitId); of(e.by).enemyWhy[e.unitId] = e.why ?? null }
     } else if (e.type === 'pursuit') {
       if (ownIds.has(e.unitId)) of(e.unitId).lostInFlight += e.killed
       else if (ownIds.has(e.by)) of(e.by).cutDown += e.killed
@@ -470,14 +478,15 @@ function digest(events, { map, ownIds, whereIs = () => null }) {
     if (u.shotAt.length) parts.push(`shot at ${list(u.shotAt)}` + (u.felled ? `, felling ${men(u.felled)}` : ', to little effect'))
     if (u.shotBy.length) parts.push(`were shot at by ${list(u.shotBy)}` + (u.lostToFire ? `, losing ${men(u.lostToFire)}` : ', without loss'))
     if (u.drove.length) parts.push(`drove ${list(u.drove)} back`)
-    if (u.brokeEnemies.length) parts.push(`broke ${list(u.brokeEnemies)}` + (u.cutDown ? `, cutting down ${u.cutDown} as they ran` : ''))
+    // (Why the enemy broke, as far as it could be seen: one enemy only.)
+    if (u.brokeEnemies.length) parts.push(`broke ${list(u.brokeEnemies)}` + (u.brokeEnemies.length === 1 ? BROKE_WHY.enemy(u.enemyWhy[u.brokeEnemies[0]]) : '') + (u.cutDown ? `, cutting down ${u.cutDown} as they ran` : ''))
     else if (u.cutDown) parts.push(`cut down ${u.cutDown} of the fleeing enemy`)
     if (u.drivenBy.length && !u.broke) parts.push(`were driven back by ${list(u.drivenBy)}`)
 
     let end
     if (u.destroyed) end = 'were destroyed'
     else if (u.broke) {
-      end = `then BROKE and fled from ${u.broke}` + (u.lostInFlight ? `, losing ${u.lostInFlight} more in flight` : '') +
+      end = `then BROKE${BROKE_WHY.own(u.brokeWhy)} and fled from ${u.broke}` + (u.lostInFlight ? `, losing ${u.lostInFlight} more in flight` : '') +
         (u.left !== null ? `, and left the field with ${men(u.left)}` : '')
     } else if (u.left !== null) end = `left the field with ${men(u.left)}`
     else if (u.lostInFlight) end = `lost ${men(u.lostInFlight)} while fleeing`
