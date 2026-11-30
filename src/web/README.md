@@ -180,8 +180,14 @@ carry a cut corner as well as his colour.
 When a turn's new view comes in, the map moves (ruled 2026-11-28;
 `public/motion.js`), all at once, over two seconds, while the dispatch is
 already there to read and the orders can be written: each unit you could
-see before and still see slides in a straight line from where your map
-showed it to where it shows it now; a unit new to your map fades in; one
+see before and still see moves from where your map showed it to where it
+shows it now along a way over the ground (ruled 2026-11-30): by the road
+when the road is the cheapest way, over a river only at a ford or a
+bridge, round ground no unit can cross, at a steady speed along it. The
+browser finds the way itself (`wayOver`, A* over the view's tiles at the
+costs the engine marches by, which the view sends as `map.moveCosts`); it
+is a way the unit could have gone, not the way it went, which the view
+does not hold. Where none is found, the straight line; a unit new to your map fades in; one
 lost from sight fades out while its "last seen" mark fades in; your units
 that broke, were destroyed or left the field say so there for a moment; a
 short ring pulses where your men, or an enemy unit you saw in both, lost

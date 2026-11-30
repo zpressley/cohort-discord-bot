@@ -1868,3 +1868,76 @@ test('tap a unit, then a tile with several enemies: one attack order, no questio
     assert.match(await p.textContent('#panel-body'), /Note: Enemy swordsmen 1 stand with enemy slingers: Warriors will fight them all/)
   })
 })
+
+// ── The movement follows the ground (ruled 2026-11-30: "Animation needs to
+// follow terrain") ──
+// Crownhill, after "everyone to Miller's Crossing": one of his units is
+// shown, the turn before, on the far bank of the river (the tab's picture
+// of the turn before, as "Watch the turn again" keeps it), so the straight
+// line to where it is now runs over the water. Its counter is sampled every
+// frame of the movement.
+async function crossingTent(store, base, p) {
+  const seat = store.muster({ opponent: 'standing', side: 'red', seed: 5, map: 'crownhill', faction: 'rome', enemyFaction: 'rome' }).seats.red
+  await store.submit(seat, "everyone to Miller's Crossing")
+  const view = store.view(seat)
+  const terrain = (x, y) => view.map.terrain[y][x]
+  const from = { x: 24, y: 26 }
+  const wet = (a, b) => Array.from({ length: 51 }, (_, k) => terrain(Math.round(a.x + (b.x - a.x) * k / 50), Math.round(a.y + (b.y - a.y) * k / 50))).includes('w')
+  const unit = view.own.find(u => u.position && view.own.filter(o => o.position && o.position.x === u.position.x && o.position.y === u.position.y).length === 1 && wet(from, u.position))
+  assert.ok(unit, 'a unit alone on its tile, the straight line to it from the far bank over the water')
+  const before = { own: view.own.map(u => (u.id === unit.id ? { ...u, position: from } : u)), enemies: view.enemies, fallen: view.fallen, objectives: view.objectives, camps: view.camps }
+  await p.goto(`${base}/b/${seat}`)
+  await p.waitForSelector('#map-scroll svg')
+  await p.evaluate(([key, value]) => sessionStorage.setItem(key, value), [`cohort.lastTurn.${seat}`, JSON.stringify({ to: `${view.battle.turn}:${view.battle.minutes}:${view.battle.status}`, before })])
+  await p.reload()
+  await p.waitForSelector('#map-scroll svg')
+  await p.click('[data-tab="dispatches"]')
+  await p.waitForSelector('#watch-again')
+  return { seat, view, unit, terrain }
+}
+// Where the counter's tile-centre is drawn, every frame until the map is still.
+const sampleMove = (p, id) => p.evaluate((id) => new Promise(resolve => {
+  const g = document.querySelector(`#map-scroll .mover[data-side="own"][data-unit="${CSS.escape(id)}"]`)
+  const out = []
+  const tick = () => {
+    const t = getComputedStyle(g).transform
+    const m = new DOMMatrix(t === 'none' ? undefined : t)
+    out.push({ x: Number(g.dataset.x) + m.e / 24, y: Number(g.dataset.y) + m.f / 24 })
+    if (document.getAnimations().length) requestAnimationFrame(tick)
+    else resolve(out)
+  }
+  tick()
+}), id)
+
+test('a unit that crossed a river is never drawn over the water during the movement, only over the ford, and ends exactly where the view puts it', { skip }, async () => {
+  await withApp(async ({ base, browser, errors, store }) => {
+    const p = await page(browser, errors, { width: 390, height: 844 }, { motion: true })
+    const { unit, terrain } = await crossingTent(store, base, p)
+    await p.click('#watch-again')
+    const samples = await sampleMove(p, unit.id)
+    assert.ok(samples.length > 30, `sampled through the movement (${samples.length} frames)`)
+    const under = samples.map(s => terrain(Math.round(s.x), Math.round(s.y)))
+    assert.ok(!under.includes('w'), `never over the water: ${samples.filter((s, i) => under[i] === 'w').map(s => `${s.x.toFixed(2)},${s.y.toFixed(2)}`).join(' ')}`)
+    assert.ok(under.includes('d'), 'over the ford')
+    const last = samples.at(-1)
+    assert.ok(Math.abs(last.x - unit.position.x) < 0.01 && Math.abs(last.y - unit.position.y) < 0.01, 'and it ends exactly on its tile')
+    for (const c of await counterPlaces(p)) {
+      const u = (await p.evaluate((t) => fetch(`/api/seat/${t}`).then(r => r.json()), new URL(p.url()).pathname.slice(3))).own.find(x => x.id === c.id)
+      assert.equal(c.tile, `${u.position.x},${u.position.y}`, `${c.id} is drawn where the view has it`)
+    }
+  })
+})
+
+test('with reduced motion asked for, a unit that crossed a river does not move at all: there is no movement to watch', { skip }, async () => {
+  await withApp(async ({ base, browser, errors, store }) => {
+    const p = await page(browser, errors, { width: 390, height: 844 })
+    const seat = store.muster({ opponent: 'standing', side: 'red', seed: 5, map: 'crownhill', faction: 'rome', enemyFaction: 'rome' }).seats.red
+    await p.goto(`${base}/b/${seat}`)
+    await p.waitForSelector('#orders')
+    await p.fill('#orders', "everyone to Miller's Crossing")
+    await p.click('#send')
+    await p.waitForSelector('.dispatch')
+    assert.equal(await p.evaluate(() => document.getAnimations().length), 0, 'nothing moves')
+    assert.equal(await p.locator('#watch-again').count(), 0)
+  })
+})
