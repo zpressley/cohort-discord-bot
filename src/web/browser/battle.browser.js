@@ -636,6 +636,8 @@ test('on a phone: a Commander the battle is not waiting on sees his orders with 
     const card = p.locator('.unit-card', { hasText: `No word for ${silentFor} min:` })
     assert.equal(await card.count(), 1)
     assert.match(await card.textContent(), /No word for \d+ min: last known at [A-J]\d+-[NS][EW], /)
+    // ... and on the map, where he last knew them, how long it has been.
+    assert.ok(await p.locator('svg text', { hasText: `no word for ${silentFor} min` }).count() > 0, 'the map says how long there has been no word')
     assert.doesNotMatch(await p.textContent('#panel-body'), /cut off/i)
     if (process.env.SHOT) {
       await card.scrollIntoViewIfNeeded()

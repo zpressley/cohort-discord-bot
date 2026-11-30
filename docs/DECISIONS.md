@@ -7714,3 +7714,131 @@ Measured (the probe, Germania, no AI): every line above reads as two
 orders or asks the right question; `npm test` 1236 pass; `npm run soak`
 every battle ends. Lines in the interpreter tests and the AI bench read
 the same as before, but for the questions' wording and the cases above.
+
+## Rulings, November 30, 2026 (units sent far go silent)
+
+Zach, playing a live battle on his phone (Crownhill, a pitched battle,
+Germania against the Berbers, he red, with his Commander on the field):
+
+> "Units sent on long missions are seemingly lost forever. I sent two units around to flank and they are gone and have not heard from them"
+
+### What was found, and how word from far units was mended (Claude's choices, open to change)
+
+The rulings of November 23 stand untouched: he sees for himself within 6
+tiles, news of the rest comes by rider, he notices when no word comes and
+is never told a unit is cut off, an order on the road still arrives and no
+word returns. Nothing in `src/engine` was changed; the balance table is
+untouched.
+
+**How it was measured.** Through the server's API, a Commander on the
+field the way the muster makes one (a Commander's token in `POST
+/api/battles`; the probe handed to this work made its Commander under a
+name the server refused, so it fought with none). Crownhill, pitched,
+Germania against the Berbers, red: Axemen sent round by Harrow Bridge and
+the North Ford to behind the enemy (B3-SE, F2-NE, I3-NE, J6-NW), Spearmen
+by the South Ford (C9-NW, D9-NE, H10-NW, J7-SW), a leg at a time as he
+saw each leg done; every stop recorded where each truly was, what his
+Army tab and map showed, the dispatch, the orders on the road, and
+whether a rider could get through and what stopped him. Then a small
+league of its own (40 battles on the four 1 km fields, the planner as the
+enemy with orders by rider, the planner for the rest of red's army, two
+units of red's sent round the two wings to behind the enemy in three legs
+each), reading from his own ledger how long each flanker went without
+word and, tick by tick, why no rider could get through.
+
+**What he is shown.** No living unit of his is ever missing from the Army
+tab or the map: every stop of every run showed each one, where his last
+word put it. A unit he has had no word of was shown there, faded, with a
+red cross and "no word" on the map, and "no word of them since 2 h 50
+min into the battle" on its card. Word comes every ten minutes from each
+unit, as old as the ride: flankers far off were routinely known as they
+were 30 to 50 minutes before. In the Crownhill run, both flankers went
+silent together at 3 h (both were far off, and the Commander's own unit
+was in a fight with the enemy on all four sides of it, so no rider could
+leave him); they were marked "no word" at 3 h 30, and word of both came
+again at 4 h ("Word has come from Axemen again"). Spearmen's next order
+was caught by enemy horse near the Commander, so they stood at H10-NW the
+rest of the day, as the rule of a rider taken has it.
+
+| Field | Flankers | No word over an hour | Word came again | Longest silence (median, most) | Ticks cut off of ticks lived |
+|---|---|---|---|---|---|
+| Crownhill | 16 | 2 (13%) | 2 | 50 min, 80 min | 12 of 1,026 |
+| Ashford | 20 | 2 (10%) | 2 | 50 min, 80 min | 21 of 1,362 |
+| Thornwood | 18 | 0 | | 30 min, 60 min | 24 of 632 |
+| Ravenridge | 20 | 1 (5%) | 1 | 30 min, 70 min | 29 of 876 |
+
+Why no rider could get through, counted in flanker-ticks: the
+Commander's own unit in a fight, the four tiles about him all within a
+tile of the enemy, 57 of 81 (70%); the enemy's line between, 16; one
+enemy unit at the only open crossing, 6; the enemy about the flanker, 2.
+Never the ground alone. No way stayed shut: the search is made afresh
+every ten minutes from where everyone stands, and on a field cut by a
+river it goes round by whichever crossing is open (one enemy unit at a
+ford shuts that ford, not the river). Eight orders to flankers were caught
+by the enemy on the road.
+
+**So the silence is mostly his design, and not long.** What made units
+seem "gone" and "not heard from" was in what he was told:
+
+1. **A far unit getting where he sent it was never told.** The dispatch
+   kept quiet every march told late ("marching told late is only noise"),
+   and arriving with it: 135 arrivals of flankers in the league, every one
+   unspoken when it reached him by rider. In the Crownhill run he was
+   asked for orders at 6 h 20 min and at 9 h 10 min with nothing in the
+   dispatch but a rider sent, the Axemen having reached the marsh behind
+   the enemy each time. **Mended:** an arrival is told when word of it
+   reaches him, as old as it is ("Word from 50 min ago: Axemen arrived in
+   the marsh (J6-NW)"). Marching and halting stay quiet.
+2. **"No word of them since 2 h 50 min into the battle"** made him do
+   sums, on a card he must find. **Mended:** the card says "No word for
+   50 min: last known at E2-SW, marching to F2-NE", the map's label
+   "Axemen, no word for 50 min" (`RIDER.noWord`, `RIDER.lastKnown`). Only
+   the "By rider" part of the card changed; the "Now:" line is another's.
+3. **Nothing told him, when asked, which units had gone quiet.**
+   **Mended:** when he is asked for orders, the dispatch says it in one
+   line, first: "You have had no word from Axemen for 50 min, or from
+   Spearmen for 50 min" (`RIDER.noWordAsked`). It never says why.
+
+A fault found on the way: a map label that stands for units whose labels
+were merged (they would have overlapped) said "no word" of all of them
+when only one had sent none. It now names which: "Spearmen, no word for
+50 min; Skirmishers"; and a label merged with units about him ("3
+units", "1 of yours, 3 enemy") dropped "no word" altogether, and now
+keeps it ("3 units; Axemen, no word for 50 min").
+
+Guesses, and the readings not taken:
+
+- "Says once" is read as **one line** naming every unit he has no word
+  of, in every dispatch he is asked in while it lasts, with the time
+  grown. The other reading: say it only the first time a unit goes quiet.
+  Not taken: a dispatch is read alone, often hours apart.
+- Only an **arrival** late is told, not each march or halt late; the map
+  shows where word put a unit.
+- "No word for" counts from when the last report he has **left** the
+  unit, as "20 min ago" always has, not from when it reached him.
+- What a unit was last known to be doing is its order as his last word
+  of it says ("marching to F2-NE"), the card's own words for it.
+
+**Choices for Zach (none built).** The measurements do not say the rule
+makes ordinary flank marches unplayable: an hour's silence came to 7% of
+flankers, all of whom were heard from again. If he wants it eased all the
+same, the cheapest ways, in order of preference:
+
+1. **A Commander in a fight still gets riders out.** Today a rider may set
+   out from the Commander's tile but not cross the tiles about him that
+   are within a tile of the enemy, so once his own unit is engaged on two
+   sides no word comes from anyone beyond 6 tiles, nor goes out: 70% of
+   the flankers' silence. Letting him through his own unit's ring (the
+   tiles next to him) would leave "behind enemy lines" as it is. A change
+   to the engine and the balance table. *Recommended*, if anything.
+2. **A unit that reaches where it was sent always sends one rider back if
+   any way exists, however long.** Small, and it already nearly is so: of
+   the silent stretches measured, none lasted to the end.
+3. **"Send word every half hour"** as an order, or riders that may pass
+   nearer the enemy at a risk of being taken (as orders already can be).
+   More words for the interpreter, or a new roll; the most to build.
+
+Checks: `npm test` 1258 pass, 7 skipped; `npm run test:browser --
+--trace off` 41 pass; `npm run soak` every battle ends. Phone screenshots of the
+map, the Army tab and the dispatch with two units of no word were looked
+at (390 by 844).
