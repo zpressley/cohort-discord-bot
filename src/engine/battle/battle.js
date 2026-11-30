@@ -506,10 +506,12 @@ function stepTurn(state, sideOrders = {}, { sameTurn = false } = {}) {
 
   // Who was fighting whom as the turn opens: leaving a fight costs (below).
   const engagedAtStart = new Map()
+  // (And the broken units that were in one: they run, but pay to leave it.)
+  const brokenInAFight = new Set()
   for (const key of state.previousEngagementKeys) {
     const [a, b] = key.split('|')
     for (const [id, foe] of [[a, b], [b, a]]) {
-      if (broken.has(id)) continue
+      if (broken.has(id)) { brokenInAFight.add(id); continue }
       if (!engagedAtStart.has(id)) engagedAtStart.set(id, new Set())
       engagedAtStart.get(id).add(foe)
     }
@@ -990,7 +992,11 @@ function stepTurn(state, sideOrders = {}, { sameTurn = false } = {}) {
 
   const movement = resolveSimultaneousMovement(world, orders, map, {
     hidden: new Set(state.hidden.keys()), ambushers, ambush: decideAmbush,
-    engaged: new Set(engagedAtStart.keys()), glue: T.DISENGAGE.MOVE_COST,
+    // (A broken unit leaving the fight it broke in pays the same ground for
+    // it as one marching out: it covers no more ground than it could have
+    // marched. Ruled November 30, 2026: docs/DECISIONS.md, "how flight was
+    // slowed".)
+    engaged: new Set([...engagedAtStart.keys(), ...brokenInAFight]), glue: T.DISENGAGE.MOVE_COST,
     // Who steps first within a speed tier: a seeded draw each turn, not the
     // units' names (rng.js, tieBreak).
     tieKey: (u) => tieBreak(state.seed, turn, u.id)
@@ -1352,13 +1358,22 @@ function stepTurn(state, sideOrders = {}, { sameTurn = false } = {}) {
   // down. (The strike at the moment of breaking is handled above.) One that
   // could not move at all — fled into its own line, or cornered — is being
   // overrun, which is much worse.
+  const fightingNow = new Set(engagements.flatMap(e => [e.aId, e.bId]))
   for (const unit of livingUnits(world)) {
     if (!broken.has(unit.id)) continue
     if (log.forTurn(turn).some(e => e.type === 'rout' && e.unitId === unit.id)) continue
     // (Not one that has reached its camp and stopped there: it is not
     // hemmed in, it is home.)
     const trapped = samePosition(positionsAtTurnStart.get(unit.id), unit.position) && !(state.camps && camps.inOwnCamp(state, unit))
-    applyPursuit(world, unit, turn, log, broken, trapped)
+    // Those it ran past within a tile on the way, formed and not in a fight
+    // of their own, cut at it as it went by (ruled November 30, 2026:
+    // "Broken troops seem to become the fastest troops in the game and
+    // sprint past you"). Once each, with those beside it at the end, and no
+    // more than PURSUIT.MAX_PURSUERS in all.
+    const passing = (moves.get(unit.id)?.passedBy ?? [])
+      .map(id => getUnit(world, id))
+      .filter(e => e && e.strength > 0 && !broken.has(e.id) && !engagedAtStart.has(e.id) && !fightingNow.has(e.id))
+    applyPursuit(world, unit, turn, log, broken, trapped, passing)
   }
 
   // ── Rallying ────────────────────────────────
@@ -1627,22 +1642,27 @@ function tileAwayFrom(map, winnerPosition, loserPosition) {
 // first battle runs produced an immortal nine-man remnant whose 10% losses
 // rounded to zero, gridlocking both armies behind it past the turn cap.
 // Only formed units pursue: men who are running themselves cut no one down.
-function applyPursuit(world, unit, turn, log, broken, trapped = false) {
+// `passing`: enemies it ran by within a tile on its way (ruled November 30,
+// 2026), who cut at it too, after those beside it at the end, each once.
+function applyPursuit(world, unit, turn, log, broken, trapped = false, passing = []) {
   if (!unit || unit.strength === 0) return
 
-  const pursuers = livingUnits(world)
+  const beside = livingUnits(world)
     .filter(u => u.side !== unit.side && !broken.has(u.id) && tileDistance(u.position, unit.position) <= 1)
     .sort((a, b) => a.id.localeCompare(b.id))
-    .slice(0, T.PURSUIT.MAX_PURSUERS)
+  const passed = passing.filter(u => !beside.includes(u)).sort((a, b) => a.id.localeCompare(b.id))
+  const pursuers = [...beside, ...passed].slice(0, T.PURSUIT.MAX_PURSUERS)
 
   const fraction = trapped ? T.PURSUIT.TRAPPED_FRACTION : T.PURSUIT.CASUALTY_FRACTION
 
   for (const pursuer of pursuers) {
+    const by = passed.includes(pursuer)
     const killed = Math.min(unit.strength,
-      Math.max(T.PURSUIT.MIN_KILLED, Math.round(unit.strength * fraction)))
+      Math.max(T.PURSUIT.MIN_KILLED, Math.round(unit.strength * (by ? T.PURSUIT.PASSING_FRACTION : fraction))))
     unit.strength -= killed
     log.emit('pursuit', turn, {
-      unitId: unit.id, by: pursuer.id, killed, remaining: unit.strength, trapped
+      unitId: unit.id, by: pursuer.id, killed, remaining: unit.strength, trapped,
+      ...(by ? { passing: true } : {})
     })
     if (unit.strength === 0) {
       log.emit('destroyed', turn, { unitId: unit.id })
@@ -1703,6 +1723,14 @@ function flightPath(map, world, unit, edge, broken, goal = null) {
     if (!broken.has(u.id)) formed.push(u.position)
   }
   const besideEnemy = (p) => formed.some(e => tileDistance(e, p) <= 1)
+  // Between two formed enemies (a tile beside both): never, while there is
+  // another way (ruled November 30, 2026; below).
+  // (Two enemies standing either side of it, a tile apart, not two side by
+  // side that it runs along the front of.)
+  const between = (p) => {
+    const near = formed.filter(e => tileDistance(e, p) <= 1)
+    return near.some((a, i) => near.slice(i + 1).some(b => tileDistance(a, b) >= 2))
+  }
   const horizontal = edge === 'west' || edge === 'east'
   const off = (p) => horizontal ? Math.abs(p.y - start.y) : Math.abs(p.x - start.x)
   // Between two ways alike, the one to its right as it runs, so that two
@@ -1733,33 +1761,40 @@ function flightPath(map, world, unit, edge, broken, goal = null) {
     }
     return top
   }
-  const best = new Map([[positionKey(start), 0]])
-  const from = new Map()
-  const done = new Set()
-  const reached = []
-  push({ p: start, cost: 0, off: 0 })
+  let best; let from; let done; let reached
   const pathTo = (key, p) => {
     const path = [p]
     for (let k = key; from.has(k);) { const prev = from.get(k); path.unshift(prev.p); k = prev.key }
     return path
   }
-  while (heap.length > 0) {
-    const { p, cost } = pop()
-    const key = positionKey(p)
-    if (done.has(key)) continue
-    done.add(key)
-    reached.push({ p, cost, key })
-    // (Its own camp instead of its edge, in a camp battle: goal.)
-    if (!samePosition(p, start) && (goal ? goal(p) : isOnEdge(map, p, edge))) return pathTo(key, p)
-    for (const n of map.neighbors(p)) {
-      const nk = positionKey(n)
-      if (done.has(nk) || !map.passable(n) || enemyAt.has(nk)) continue
-      const step = map.moveCost(n) + (friendAt.has(nk) ? T.FLIGHT.FRIENDS : 0) + (besideEnemy(n) ? T.FLIGHT.BESIDE_ENEMY : 0)
-      const c = cost + step
-      if (best.has(nk) && best.get(nk) <= c) continue
-      best.set(nk, c)
-      from.set(nk, { key, p })
-      push({ p: n, cost: c, off: off(n) })
+  // Not through a gap between two formed enemies while another way home
+  // is open; with none, as before (any way, or away from the enemy).
+  for (const gaps of [false, true]) {
+    if (!gaps && !formed.length) continue
+    best = new Map([[positionKey(start), 0]])
+    from = new Map()
+    done = new Set()
+    reached = []
+    heap.length = 0
+    push({ p: start, cost: 0, off: 0 })
+    while (heap.length > 0) {
+      const { p, cost } = pop()
+      const key = positionKey(p)
+      if (done.has(key)) continue
+      done.add(key)
+      reached.push({ p, cost, key })
+      // (Its own camp instead of its edge, in a camp battle: goal.)
+      if (!samePosition(p, start) && (goal ? goal(p) : isOnEdge(map, p, edge))) return pathTo(key, p)
+      for (const n of map.neighbors(p)) {
+        const nk = positionKey(n)
+        if (done.has(nk) || !map.passable(n) || enemyAt.has(nk) || (!gaps && between(n))) continue
+        const step = map.moveCost(n) + (friendAt.has(nk) ? T.FLIGHT.FRIENDS : 0) + (besideEnemy(n) ? T.FLIGHT.BESIDE_ENEMY : 0)
+        const c = cost + step
+        if (best.has(nk) && best.get(nk) <= c) continue
+        best.set(nk, c)
+        from.set(nk, { key, p })
+        push({ p: n, cost: c, off: off(n) })
+      }
     }
   }
   // Cut off from its edge: away from the enemy, as far as it can get.
@@ -1932,5 +1967,6 @@ module.exports = {
   edgeTarget,
   isOnEdge,
   matchesKind,
+  flightPath,
   DEFAULT_MAX_TURNS
 }

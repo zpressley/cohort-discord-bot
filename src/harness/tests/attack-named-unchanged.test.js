@@ -58,6 +58,13 @@
 // one another again, the marching in column withdrawn (ruled November 28;
 // docs/DECISIONS.md, "How sharing a tile and passing through were
 // restored"). They were 65cab3c9 (crownhill 1), 63d711d6 (crownhill 2), 89bf4221 (meeting 1), b86fbee6 (meeting 2), 679d6476 (meeting 3), 4a76f0d0 (thornwood 1), b2674223 (thornwood 2).
+//
+// Retaken when a broken unit began to pay for leaving the fight it broke
+// in, and to be cut at running past a formed enemy (ruled November 30;
+// docs/DECISIONS.md, "What was found, and how flight was slowed"). They
+// were d43b338b (crownhill 1), e2f6d64b (crownhill 2), 905b30e2 (meeting 1),
+// 8956c833 (meeting 2), d3acbab9 (meeting 3), eb3733c9 (thornwood 1),
+// ad3ccb48 (thornwood 2).
 
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
@@ -76,13 +83,13 @@ function fingerprint(text) {
 }
 
 const BEFORE = {
-  'crownhill 1': 'd43b338b',
-  'crownhill 2': 'e2f6d64b',
-  'thornwood 1': 'eb3733c9',
-  'thornwood 2': 'ad3ccb48',
-  'meeting 1': '905b30e2',
-  'meeting 2': '8956c833',
-  'meeting 3': 'd3acbab9'
+  'crownhill 1': '5cd9ae24',
+  'crownhill 2': '65b8bf77',
+  'thornwood 1': 'a5e9762b',
+  'thornwood 2': 'efcd36b5',
+  'meeting 1': '97100baa',
+  'meeting 2': '97ce324d',
+  'meeting 3': '64874668'
 }
 
 test('a battle in which no unit is told to attack a named enemy runs exactly as before', () => {
