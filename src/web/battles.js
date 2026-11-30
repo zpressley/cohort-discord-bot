@@ -1332,6 +1332,10 @@ function createBattleStore({ dir = null, storage = null, ai = null, now = () => 
         rallied: battle.rallied?.has(u.id) ?? false, order: battle.orderBook.get(u.id) ?? null
       }
       const road = word ? onTheRoad(u.id) : null
+      const order = now.broken
+        ? 'broken and fleeing'
+        : describeOrder(now.order, game.spec.standingOrders?.[side], namer(game, side)) +
+          (now.rallied ? (now.morale !== null && now.morale <= 25 ? ' (rallied, at breaking point)' : ' (rallied)') : '')
       return {
         id: u.id,
         name: unitName(u),
@@ -1355,7 +1359,7 @@ function createBattleStore({ dir = null, storage = null, ai = null, now = () => 
         hidden: now.hidden,
         crowding: now.crowding,
         // How old his word of them is (minutes), and when he last had any.
-        ...(r ? { word: wordOf(r, battle.turn) } : {}),
+        ...(r ? { word: wordOf(r, battle.turn, order) } : {}),
         ...(road ? { rider: riderOf(road, battle.turn, namer(game, side)) } : {}),
         // The officer who carries your orders to this unit.
         // A unit can have none: it has yet to earn one.
@@ -1365,10 +1369,7 @@ function createBattleStore({ dir = null, storage = null, ai = null, now = () => 
         // Missile troops: how far they shoot, and whether they are holding fire.
         shootsTo: missileRangeMetres(u) || null,
         holdingFire: Boolean(now.order?.holdFire),
-        order: now.broken
-          ? 'broken and fleeing'
-          : describeOrder(now.order, game.spec.standingOrders?.[side], namer(game, side)) +
-            (now.rallied ? (now.morale !== null && now.morale <= 25 ? ' (rallied, at breaking point)' : ' (rallied)') : ''),
+        order,
         target: now.order?.target ?? null,
         // What they are doing now, and why not what he ordered, as far as
         // his side knows (nowLine.js; ruled 2026-11-30). Absent: no news.
@@ -1487,10 +1488,15 @@ function createBattleStore({ dir = null, storage = null, ai = null, now = () => 
   // A unit cut off was told so in a battle saved before the riders rulings;
   // since, he only notices that no word has come (`noWord`, from his own
   // ledger: word.js, overdue).
-  function wordOf(r, turn) {
+  // With no word, how long it has been and where and what they last were
+  // (ruled 2026-11-30: "seemingly lost forever"), from his ledger alone.
+  function wordOf(r, turn, doing = null) {
     const minutesAgo = Math.max(0, (turn - r.heard) * 10)
-    const said = r.cutOff ? RIDER.cutOff(r.heard * 10) : r.overdue ? RIDER.noWord(r.heard * 10) : RIDER.age(minutesAgo)
-    return { live: r.live, minutesAgo, heardAt: r.heard * 10, cutOff: r.cutOff, noWord: Boolean(r.overdue), said }
+    const said = r.cutOff ? RIDER.cutOff(r.heard * 10) : r.overdue ? RIDER.noWord(minutesAgo) : RIDER.age(minutesAgo)
+    return {
+      live: r.live, minutesAgo, heardAt: r.heard * 10, cutOff: r.cutOff, noWord: Boolean(r.overdue), said,
+      ...(r.overdue && !r.cutOff && doing ? { lastKnown: RIDER.lastKnown(where(r.position), doing) } : {})
+    }
   }
   // An order of his still on the road to a unit.
   function riderOf(road, turn, name) {
@@ -2117,8 +2123,10 @@ function createBattleStore({ dir = null, storage = null, ai = null, now = () => 
           .map(l => l.charAt(0).toUpperCase() + l.slice(1))
         const late = new Map()
         // (Marching told late is only noise: the map shows where word put
-        // each unit.)
-        const QUIET = ['move', 'arrived', 'halted', 'crowding']
+        // each unit. But that a unit far off got where he sent it is news:
+        // ruled 2026-11-30, "I sent two units around to flank and they are
+        // gone and have not heard from them".)
+        const QUIET = ['move', 'halted', 'crowding']
         for (const n of news.filter(n => n.arrived > n.event.turn && !QUIET.includes(n.event.type))) {
           const age = (to - n.event.turn) * 10
           if (!late.has(age)) late.set(age, [])
@@ -2129,6 +2137,11 @@ function createBattleStore({ dir = null, storage = null, ai = null, now = () => 
         // Word come again from a unit he had had none of for too long.
         const again = [...new Set((word.back ?? []).filter(b => b.turn > from && b.turn <= to).map(b => b.unitId))]
           .map(id => capitalise(name(RIDER.wordAgain(id))))
+        // As he is asked for orders, once: the units he has had no word of,
+        // and for how long; not why (he notices; he is not told).
+        const silent = Object.entries(word.units).filter(([, u]) => u.overdue && !u.gone && !u.cutOff)
+          .sort((a, b) => a[1].heard - b[1].heard || a[0].localeCompare(b[0]))
+        const none = silent.length > 0 ? [capitalise(name(RIDER.noWordAsked(silent.map(([id, u]) => [id, (to - u.heard) * 10]))))] : []
         // Enemies first reported to him in this stretch, by whom and where,
         // with as much as the report held (REPORT.sighted).
         const known = enemyKnowledge(game, side)
@@ -2151,6 +2164,7 @@ function createBattleStore({ dir = null, storage = null, ai = null, now = () => 
           .map(x => (x.age > 0 ? `${RIDER.from(x.age)}: ${x.said(x.n)}` : x.said(x.n)))
         lines = [
           ...again,
+          ...none,
           ...sighted,
           ...[...late.keys()].sort((a, b) => a - b).flatMap(age => told(late.get(age)).map(l => `${RIDER.from(age)}: ${l}`)),
           ...told(news.filter(n => n.arrived === n.event.turn).map(n => n.event))

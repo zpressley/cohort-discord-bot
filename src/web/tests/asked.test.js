@@ -134,21 +134,23 @@ test('alone against the computer, the battle goes on through the computer\'s own
   } finally { await app.close() }
 })
 
-test('a unit with no word is shown as he knows it: "no word of them since", never "cut off"', async () => {
+test('a unit with no word is shown as he knows it: how long there has been no word, never "cut off"', async () => {
   const store = createBattleStore({})
   const app = await start(store)
   try {
     const commander = (await app.api('POST', '/api/commanders', { faction: 'rome' })).body.token
     const seat = (await app.api('POST', '/api/battles', { opponent: 'standing', side: 'red', seed: 3, commander, faction: 'rome' })).body.seats.red
     const game = store.seatOf(seat).entry.game
-    // His ledger says no word of one unit for an hour (by hand, for the test).
+    await app.api('POST', `/api/seat/${seat}/orders`, { text: 'everyone hold' })
+    // His ledger says no word of one unit since the battle began (by hand, for the test).
     const far = Object.keys(game.word.red.units).find(id => id !== game.battle.commanders.red.unitId)
     Object.assign(game.word.red.units[far], { overdue: true, heard: 0, live: false })
     const tent = (await app.api('GET', `/api/seat/${seat}`)).body
     const unit = tent.own.find(u => u.id === far)
     assert.equal(unit.word.noWord, true)
     assert.equal(unit.word.cutOff, false)
-    assert.equal(unit.word.said, 'no word of them since the battle began')
+    assert.equal(unit.word.minutesAgo, game.battle.turn * 10)
+    assert.match(unit.word.said, /^no word for (\d+ h)?( ?\d+ min)?$/)
     assert.ok(!JSON.stringify(tent).includes('cut off'))
   } finally { await app.close() }
 })

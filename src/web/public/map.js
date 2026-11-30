@@ -129,7 +129,15 @@ function clusterLabel(group, ghost, aged = false, own = true) {
     // Your units known by rider: their names, and how old the word is (the
     // server's words: "20 min ago", or cut off).
     const oldest = group.reduce((a, b) => ((b.word?.minutesAgo ?? 0) > (a.word?.minutesAgo ?? 0) ? b : a))
-    const when = group.some(u => u.word?.cutOff) ? 'cut off' : group.some(u => u.word?.noWord) ? 'no word' : oldest.word?.said ?? ''
+    // No word: for how long, the longest of them ("no word for 50 min").
+    const silent = group.filter(u => u.word?.noWord).reduce((a, b) => (!a || b.word.minutesAgo > a.word.minutesAgo ? b : a), null)
+    const when = group.some(u => u.word?.cutOff) ? 'cut off' : silent ? silent.word.said : oldest.word?.said ?? ''
+    // Labels far apart can be merged: say which of them he has no word of.
+    const quiet = group.filter(u => u.word?.noWord)
+    if (silent && quiet.length < group.length && !group.some(u => u.word?.cutOff)) {
+      const rest = group.length - quiet.length
+      return `${quiet.length <= 2 ? quiet.map(g => g.name).join(', ') : `${quiet.length} units`}, ${when}; ${rest <= 2 ? group.filter(u => !u.word?.noWord).map(g => g.name).join(', ') : `${rest} more`}`
+    }
     return `${group.length <= 2 ? group.map(g => g.name).join(', ') : `${group.length} units`}, ${when}`
   }
   if (ghost) {
@@ -233,9 +241,13 @@ function sharedText(group) {
   if (group.every(u => u.set === set)) return clusterLabel(group, set.ghost, set.aged, set.mine)
   const mine = group.filter(u => u.set.mine)
   const theirs = group.filter(u => !u.set.mine)
-  if (!theirs.length) return `${mine.length} units`
+  // Units of his he has had no word of keep saying so, merged or not.
+  const quiet = mine.filter(u => u.set.aged && u.word?.noWord && !u.word?.cutOff)
+  const longest = quiet.reduce((a, b) => (!a || b.word.minutesAgo > a.word.minutesAgo ? b : a), null)
+  const silent = longest ? `; ${quiet.length <= 2 ? quiet.map(u => u.name).join(', ') : `${quiet.length} of them`}, ${longest.word.said}` : ''
+  if (!theirs.length) return `${mine.length} units${silent}`
   if (!mine.length) return `${theirs.length} enemy units`
-  return `${mine.length} of yours, ${theirs.length} enemy`
+  return `${mine.length} of yours, ${theirs.length} enemy${silent}`
 }
 
 // The counters (their labels are sharedLabels'). Each in a wrapper that
