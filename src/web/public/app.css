@@ -129,6 +129,13 @@ button.bar-title {
   background: var(--panel-raised); border-color: var(--objective); color: var(--ink);
   font-size: 14px; font-weight: 600; white-space: nowrap;
 }
+/* His units out of the window, away from those in it: a quieter mark of the
+   same kind (app.js, armyMarks); a tap brings them into view. */
+.army-mark {
+  position: absolute; transform: translate(-50%, -50%); min-height: 44px; padding: 0 12px;
+  background: var(--panel-raised); border-color: var(--rule); color: var(--ink-soft);
+  font-size: 14px; white-space: nowrap; max-width: calc(100% - 20px); overflow: hidden; text-overflow: ellipsis;
+}
 
 .panel { flex: 1 1 360px; max-width: 100%; display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--rule); }
 @media (min-width: 900px) {
