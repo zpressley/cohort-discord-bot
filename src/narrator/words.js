@@ -190,7 +190,15 @@ const RIDER = {
   cutOff: (minutesIntoBattle) => `cut off: no word of them since ${minutesIntoBattle ? `${clock(minutesIntoBattle)} into the battle` : 'the battle began'}`,
   // A unit whose word is overdue (ruled 2026-11-23: "Notice when no word
   // comes back"): he is not told why, only that it has not come.
-  noWord: (minutesIntoBattle) => `no word of them since ${minutesIntoBattle ? `${clock(minutesIntoBattle)} into the battle` : 'the battle began'}`,
+  // Said as how long it has been (ruled 2026-11-30, "Units sent on long
+  // missions are seemingly lost forever"): read at a glance on the card
+  // and the map, "no word for 50 min".
+  noWord: (minutes) => `no word for ${clock(minutes)}`,
+  // ... with where he last knew them to be, and what they were doing.
+  lastKnown: (at, doing) => `last known at ${at}, ${doing}`,
+  // When he is asked for orders, once: every unit he has had no word of,
+  // and for how long ([[unit, minutes]], the longest first).
+  noWordAsked: (units) => `you have had no word from ${units.map(([unit, minutes], i) => `${i > 0 ? 'or from ' : ''}${unit} for ${clock(minutes)}`).join(', ')}`,
   // ... and when it comes again (the dispatch).
   wordAgain: (unit) => `word has come from ${unit} again`,
   // While the battle goes on without him: his men are at his orders.

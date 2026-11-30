@@ -83,6 +83,13 @@ one to a unit a few hundred metres off takes 10.
   judged from what has reached him alone. A unit cut off, one destroyed out
   of his sight and one merely far off look the same until word comes.
   When it comes again it simply arrives, and the dispatch says so.
+  Since November 30 ("I sent two units around to flank and they are gone
+  and have not heard from them") the card and the map say how long ("No
+  word for 50 min: last known at E2-SW, marching to F2-NE"), the dispatch
+  he is asked in names in one line every unit he has had no word of and
+  for how long, and a far unit's arrival where he sent it is told when
+  word of it reaches him (`docs/DECISIONS.md`, "units sent far go
+  silent").
 - An enemy is on his map only if he sees it or a report of it has reached
   him; it is shown at the place and time of that report.
 
