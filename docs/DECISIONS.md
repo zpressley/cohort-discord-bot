@@ -7380,3 +7380,24 @@ rallied, seed 1 -> 8, and ground held and lost, Raven Ridge seed 3 -> 2;
 `follow.test.js` looks after two turns, not three (by the fourth the
 velites have met the enemy at the ford, now nearer, and broken). And in
 `harness/tests/first-battle.test.js`, Ashford's quarter hour (above).
+
+## Rulings, November 30, 2026 (both armies stack; the cautious Commander)
+
+Zach, told that enemies never share a tile:
+
+- "Enemies can stack as well, just not on my troops"
+
+So the rule is by side and the same for both armies: the enemy's units share
+tiles and pass through one another as the Commander's own do, and no tile
+ever holds men of both sides. This is what was built on November 28
+(`movement/occupancy.js` refuses a tile only for a unit of the other side or
+a tile at the cap); nothing was changed.
+
+Zach, asked whether the cautious Commander should be weakened now that he
+wins 56% against the other two characters (he pulls worn units out early,
+and they can step back through the men behind them):
+
+- "I like cautious commander doing well"
+
+So the cautious Commander stays as he is. His 56% in the character league
+is no longer an open item, and nothing is to be tuned to bring it to 50%.
