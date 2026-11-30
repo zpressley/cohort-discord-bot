@@ -77,6 +77,10 @@
 // docs/DECISIONS.md, "What was found, and how flight was slowed"). They
 // were 314de46b 20 (ashford 1), 758c7e07 18 (ashford 2), bcf8f64c 23
 // (crownhill 1), 8c2de55a 23 (crownhill 2).
+//
+// Retaken when men who are winning stopped breaking, and winning a fight
+// gave heart back (ruled November 30; docs/DECISIONS.md, "What was found,
+// and how winning a fight was made to count"). They were 6eb4cf11 22 (crownhill 1), c6016831 24 (crownhill 2), f57498d1 18 (ashford 1), e3bc1922 18 (ashford 2).
 
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
@@ -94,10 +98,10 @@ function fingerprint(text) {
 }
 
 const BEFORE = {
-  'crownhill 1': '6eb4cf11 22',
-  'crownhill 2': 'c6016831 24',
-  'ashford 1': 'f57498d1 18',
-  'ashford 2': 'e3bc1922 18'
+  'crownhill 1': '6562b255 22',
+  'crownhill 2': '76e55c37 24',
+  'ashford 1': 'fa2c6cff 19',
+  'ashford 2': '3180d7e0 18'
 }
 
 test('a battle with no Commander on the field runs exactly as before riders, event for event', () => {

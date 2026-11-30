@@ -30,10 +30,13 @@ function fingerprint(text) {
 // docs/DECISIONS.md, "What was found, and how flight was slowed"). They
 // were 7f743ff6 12 (greywater rome germania 5), 535e7ced 15 (ravenridge
 // thrace sarmatia 4), 118333b6 24 (thornwood macedon parthia 3).
+// Retaken again when men who are winning stopped breaking (ruled November
+// 30; docs/DECISIONS.md, "What was found, and how winning a fight was made
+// to count"). They were 2f7e49b2 12 (greywater rome germania 5), 8ed966b3 15 (ravenridge thrace sarmatia 4), bcf72c15 24 (thornwood macedon parthia 3).
 const BEFORE = {
-  'thornwood macedon parthia 3': 'bcf72c15 24',
-  'ravenridge thrace sarmatia 4': '8ed966b3 15',
-  'greywater rome germania 5': '2f7e49b2 12'
+  'thornwood macedon parthia 3': 'fa2995cc 24',
+  'ravenridge thrace sarmatia 4': 'ef877ad4 15',
+  'greywater rome germania 5': '7a8adbec 12'
 }
 
 test('a battle without camps runs exactly as before camps, event for event', () => {

@@ -641,13 +641,31 @@ const HEART = {
 // times the men it lost or more, at least MIN_KILLED of them, and was not
 // driven back, does not break in that ten minutes, and its heart does not
 // fall below the rout line. Counted over all its fights that ten minutes,
-// missiles and thrown weapons included. And what it does to the enemy
-// gives heart back: HEART for each hundredth of the enemy unit's men it
-// fells (beside MORALE.CASUALTY_COEF, which takes 5.5 for each hundredth of
-// its own), never above the heart it came to the field with. Claude's
-// values, open to change; measured with harness/heart-league.js (docs/
+// missiles and thrown weapons included. And a unit that came into those
+// ten minutes at breaking point (its heart at or under the rout line) and
+// wins them takes heart from it: HEART for each hundredth of the enemy
+// unit's men it fells (beside MORALE.CASUALTY_COEF, which takes 5.5 for
+// each hundredth of its own), never above the heart it came to the field
+// with. Claude's values, open to change; measured with harness/
+// heart-league.js, faction-league.js and bought-league.js (docs/
 // DECISIONS.md, "What was found, and how winning a fight was made to
-// count").
+// count"):
+//   RATIO 2, MIN_KILLED 3: the starting line asked for ("twice the men,
+//     with a small floor so 2 against 1 does not count"). A unit broke in
+//     5.7% of the ten minutes it won two to one before (1.3% fresh, 14.5%
+//     worn, 53% rallied at breaking point), in 3 of 107,000 after (8,800
+//     battles). RATIO 3 left 3.0% of them breaking, and the armies' spread
+//     the same (faction-league, 6 seeds: 48 pairings worse than 75/25
+//     against 51).
+//   HEART 1, at breaking point only: of the units rallied at breaking
+//     point that won ten minutes two to one, 47% ended them above the rout
+//     line (29% at 0.5; 0 with no heart back). Given to every unit winning
+//     (not only those at breaking point), 0.5 tipped the armies: Sparta 49%
+//     -> 70%, Han 45% -> 33%, 62 pairings worse than 75/25 (40 before, 51
+//     with the rule alone), the bought veterans 34% -> 48%. At breaking
+//     point only, the armies are as with the rule alone. Given for every
+//     man felled in every fight, without the rule (1 a hundredth), battles
+//     ran a fifth longer and the west won 32% of Ashford's bridge battles.
 const WINNING = {
   RATIO: 2,
   MIN_KILLED: 3,

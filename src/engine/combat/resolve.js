@@ -607,13 +607,17 @@ function holdIfWinning(state, unit) {
   if (state.morale < floor) state.morale = floor
 }
 
-// What it does to the enemy gives a unit heart back: WINNING.HEART for
-// each hundredth of the enemy unit's men it fells, while it is winning its
-// ten minutes (winning, above), never above the heart it came to the field
-// with. Only while winning, so that an even fight wears both sides down as
-// it always has.
+// What it does to the enemy gives heart back to a unit that came into
+// these ten minutes at breaking point (its heart at or under the rout
+// line: rallied, or worn down to it): WINNING.HEART for each hundredth of
+// the enemy unit's men it fells, while it is winning its ten minutes
+// (winning, above), never above the heart it came to the field with. Only
+// while winning, so that an even fight wears both sides down as it always
+// has; only at breaking point, so that a unit already steady is not made
+// stronger by it (tables.WINNING: measured, it tipped the armies).
 function takeHeartFromWinning(state, felled, enemy) {
   if (state.routed || !(felled > 0) || !T.WINNING.HEART || !winning(state.tick)) return
+  if (!(state.tick.startMorale <= T.MORALE.ROUT_THRESHOLD)) return
   const max = enemy.maxStrength || enemy.strength || 1
   const gain = (felled / max) * 100 * T.WINNING.HEART
   state.morale = Math.max(state.morale, Math.min(state.startMorale ?? T.MORALE.START, state.morale + gain))

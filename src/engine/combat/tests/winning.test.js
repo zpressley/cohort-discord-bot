@@ -160,3 +160,19 @@ test('a volley counts toward the ten minutes of the unit that loosed it: archers
   // And in the next ten minutes, with nothing to show for it, it breaks.
   assert.equal(resolver.volley(a, 10, 6, b).broke, true)
 })
+
+test('only men at breaking point take heart from their own success: a steady unit that wins its fight is not lifted by it', () => {
+  const run = (heart) => {
+    const saved = T.WINNING.HEART
+    T.WINNING.HEART = heart
+    try {
+      const { world, engagements } = mismatch()
+      const resolver = createCombatResolver()
+      resolver.shake(world.units[0], 20)
+      resolver({ engagements, world, random: createRng(9), turn: 3 })
+      return resolver.getState('a').morale
+    } finally { T.WINNING.HEART = saved }
+  }
+  assert.ok(T.WINNING.HEART > 0)
+  assert.equal(run(T.WINNING.HEART), run(0))
+})

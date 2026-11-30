@@ -65,6 +65,10 @@
 // were d43b338b (crownhill 1), e2f6d64b (crownhill 2), 905b30e2 (meeting 1),
 // 8956c833 (meeting 2), d3acbab9 (meeting 3), eb3733c9 (thornwood 1),
 // ad3ccb48 (thornwood 2).
+//
+// Retaken when men who are winning stopped breaking, and winning a fight
+// gave heart back (ruled November 30; docs/DECISIONS.md, "What was found,
+// and how winning a fight was made to count"). They were 5cd9ae24 (crownhill 1), 65b8bf77 (crownhill 2), a5e9762b (thornwood 1), efcd36b5 (thornwood 2), 97ce324d (meeting 2), 64874668 (meeting 3); meeting 1 did not move.
 
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
@@ -83,13 +87,13 @@ function fingerprint(text) {
 }
 
 const BEFORE = {
-  'crownhill 1': '5cd9ae24',
-  'crownhill 2': '65b8bf77',
-  'thornwood 1': 'a5e9762b',
-  'thornwood 2': 'efcd36b5',
+  'crownhill 1': '4d75fb3c',
+  'crownhill 2': '390842c5',
+  'thornwood 1': '3cab90af',
+  'thornwood 2': '91f7dcf',
   'meeting 1': '97100baa',
-  'meeting 2': '97ce324d',
-  'meeting 3': '64874668'
+  'meeting 2': '5f0e6936',
+  'meeting 3': '3d8b6ab1'
 }
 
 test('a battle in which no unit is told to attack a named enemy runs exactly as before', () => {
