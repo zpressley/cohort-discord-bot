@@ -315,7 +315,7 @@ function plainFact(map, event, howMany = countAll) {
     case 'volley': return `${event.by} shot at ${event.unitId}` + (event.killed ? `, felling ${men(event.killed)}` : ', to little effect')
     case 'thrown': return `${event.by} ${THROWN_WORDS.threw(event.weapon, event.unitId)}` + (event.killed ? `, felling ${men(event.killed)}` : ', to little effect')
     case 'rout': return `${event.unitId} broke${BROKE_WHY.own(event.why)} and fled from ${event.by}`
-    case 'pursuit': return `${event.by} cut down ${event.killed} of the fleeing ${event.unitId}` + (event.trapped ? ', who were cornered' : '')
+    case 'pursuit': return `${event.by} cut down ${event.killed} of the fleeing ${event.unitId}` + (event.trapped ? ', who were cornered' : event.passing ? ' as they ran past' : '')
     case 'commanderTaken': return `the Commander riding with ${event.unitId} was taken by ${event.by}`
     case 'commanderKilled': return `the Commander riding with ${event.unitId} was killed in the fight with ${event.by}`
     case 'commanderFreed': return `the Commander held by ${event.by} got free and reached ${event.unitId}`

@@ -25,13 +25,15 @@ function fingerprint(text) {
 // Retaken again when units of one side were let share a tile and pass
 // through one another (ruled November 28; docs/DECISIONS.md, "How sharing
 // a tile and passing through were restored"). They were 24ae0710 16 (greywater rome germania 5), dcef9521 44 (ravenridge thrace sarmatia 4), 192f4dc9 32 (thornwood macedon parthia 3).
-// Retaken again when men who are winning stopped breaking (ruled November
-// 30; docs/DECISIONS.md, "What was found, and how winning a fight was made
-// to count"). They were 7f743ff6 12 (greywater rome germania 5), 535e7ced 15 (ravenridge thrace sarmatia 4), 118333b6 24 (thornwood macedon parthia 3).
+// Retaken when a broken unit began to pay for leaving the fight it broke
+// in, and to be cut at running past a formed enemy (ruled November 30;
+// docs/DECISIONS.md, "What was found, and how flight was slowed"). They
+// were 7f743ff6 12 (greywater rome germania 5), 535e7ced 15 (ravenridge
+// thrace sarmatia 4), 118333b6 24 (thornwood macedon parthia 3).
 const BEFORE = {
-  'thornwood macedon parthia 3': '9de7e227 24',
-  'ravenridge thrace sarmatia 4': 'cffcf60b 16',
-  'greywater rome germania 5': 'e53756f1 16'
+  'thornwood macedon parthia 3': 'bcf72c15 24',
+  'ravenridge thrace sarmatia 4': '8ed966b3 15',
+  'greywater rome germania 5': '2f7e49b2 12'
 }
 
 test('a battle without camps runs exactly as before camps, event for event', () => {
