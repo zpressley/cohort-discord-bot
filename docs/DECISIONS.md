@@ -7401,3 +7401,96 @@ and they can step back through the men behind them):
 
 So the cautious Commander stays as he is. His 56% in the character league
 is no longer an open item, and nothing is to be tuned to bring it to 50%.
+
+## Rulings, November 30, 2026 (orders for all units)
+
+Zach, playing the live game on his phone (no AI key: the grammar alone
+reads orders), typed "All units enemy, skirmishers ho..." and was asked
+'Who do you mean by "All units enemy"? Your units: Warriors, Axemen,
+Spearmen, Skirmishers, Comitatus.':
+
+- "Does not understand all units"
+
+### How orders for all units were mended (Claude's choices, open to change)
+
+Measured first with a local server and no AI (Germania: Warriors, Axemen,
+Spearmen, Skirmishers, Comitatus). "everyone advance, skirmishers hold",
+"all units advance, skirmishers hold", "everyone hold, warriors to E6",
+"everyone fall back, comitatus hold", the same with "and" or no comma, and
+"every unit advance", "each unit advance", "the whole lot advance" all
+asked "Who do you mean by ...?". The cause: the grammar read the whole
+line as one hold, with "everyone advance, skirmishers" for who, and
+`orders.js` took any who that began with "everyone" as whole, so the line
+was never cut. (It cut "all units attack enemy, skirmishers hold" only
+because the comma made the line look like two things.)
+
+What the engine was sent, when the line did cut: both orders to the
+Skirmishers, "advance" then "hold". The engine gives orders in the order
+sent and the last one stands, so "all units attack enemy, skirmishers hold"
+left them holding, but "skirmishers hold, everyone advance" sent them
+forward, and the read-back listed them under both.
+
+What was built (`src/interpreter`, `src/narrator/words.js`):
+
+- **Who is everyone, in one list** (`grammar.js`, `EVERYONE`): everyone,
+  everybody, all, all units, every unit, each unit, every single unit,
+  all my units, all your units, all my men, all the men, the men, all
+  troops, all forces, all of you, the army, the whole army, the entire
+  army, the whole lot. The grammar reads any of them as "everyone";
+  `orders.js` (`WHO_START`, where a line is cut) and `resolve.js` (finding
+  his units, and "everyone except ...") are built from the same list. The
+  AI reader's prompt was not changed.
+- **Words for who that hold an order are not a who.** "everyone advance,
+  skirmishers", "all units enemy, skirmishers": an order word inside the
+  who, or more words after "all units" than "else" or "except ...", and
+  the piece is not read as one order (`grammar.js`, `whoOnly`). So the line
+  is cut, with every plain verb, either way round, with a comma, "and", a
+  full stop or nothing between. Also: an enemy or a place to charge never
+  holds an order word ("everyone charge skirmishers hold" is two orders,
+  not a charge at "skirmishers hold").
+- **A unit named wins over "everyone" in the same message**, whichever
+  comes first (`resolve.js`): "everyone" orders every unit not given an
+  order of its own by name. The engine now gets one order for the
+  Skirmishers, "hold", and the read-back lists them once. A unit kept by
+  ("velites follow the legionaries") is not taken out of "everyone".
+  "Everyone else" works as before. With every unit named elsewhere,
+  "everyone" orders no one and asks nothing.
+- **The verb left out** ("all units enemy", "everyone enemy", "warriors
+  enemy"): asked, never guessed: "What should all your units do about the
+  enemy?", with two answers to tap, "advance on the enemy" (the words the
+  read-back gives an attack) and "hold". The tap puts "all units attack
+  the enemy" or "all units hold" in place of the words (the app's
+  existing choices; nothing in `src/web` changed).
+- **Who understood, what not**: the question says so, "I know you mean
+  all your units, but I don't follow what they should do: "dance"." (the
+  existing words for a unit, now "I know you mean ..." for both). The
+  paths that asked "Who do you mean by <the whole phrase>" when who was
+  known now ask this, and a line whose unit is unknown asks who by that
+  unit's own words ('Who do you mean by "legionaries"?', not by
+  "legionaries advance").
+- **One unclear piece keeps the clear ones**: with no AI, a piece at a
+  comma or "and" that begins with who and is not read is cut off and asked
+  about alone, so "All units enemy, skirmishers hold" holds the
+  Skirmishers ("send the orders that were understood") and asks only about
+  the first piece.
+
+Guesses, and the readings not taken:
+
+- "All units enemy" could have been read as "all units attack the enemy"
+  (what he almost certainly meant). Not taken: it is an order to the
+  whole army, and the rule is never guess; one tap answers it.
+- An unclear piece is cut away from the clear ones **only with no AI**
+  (or when the AI fails). With an AI the whole line still goes to the AI,
+  which reads what the grammar cannot ("spears to the bridge and archers
+  slip into the trees unseen"); cutting first would hand it half a
+  sentence. The other reading: cut always.
+- Without a comma or "and", an unclear piece is not cut off: "all units
+  enemy skirmishers hold" asks what all units should do about "enemy
+  skirmishers hold", rather than guess where one order ends.
+- "the men", "all the men" are everyone, as they already were; "all the
+  archers" is not (bare "all" before a kind of troops is those troops).
+
+Measured (the probe, Germania, no AI): every line above reads as two
+orders or asks the right question; `npm test` 1236 pass; `npm run soak`
+every battle ends. Lines in the interpreter tests and the AI bench read
+the same as before, but for the questions' wording and the cases above.
