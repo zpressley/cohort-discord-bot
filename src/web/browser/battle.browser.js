@@ -1762,6 +1762,8 @@ test('a turn that comes in while you wait on the other player is watched with on
     await p.waitForFunction((t) => document.querySelector('.bar-glance')?.textContent !== t, turn, { timeout: 5000 })
     assert.equal(await watching(p), false, 'nothing is hidden while he writes')
     assert.ok(await hudShown(p))
+  })
+})
 
 // ── Why a unit is not doing what you ordered (ruled 2026-11-30) ──
 // Zach's field: Crownhill, Germania against the Berbers, he is red; the
