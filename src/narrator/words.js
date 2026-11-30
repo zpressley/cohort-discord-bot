@@ -540,7 +540,12 @@ const ORDERS_READ = {
   ground: 'the ground to fight for',
   // A line the grammar could not read at all, or only its unit.
   notRead: (line, examples) => `I don't follow "${line}". Orders read like: ${examples.join(' · ')}`,
-  notReadFor: (who, rest, examples) => `I know ${who}, but I don't follow what you want of them: "${rest}". Orders read like: ${examples.join(' · ')}`,
+  // Who is understood, but not what: "I know you mean all your units, ...".
+  notReadFor: (who, rest, examples) => `I know you mean ${who}, but I don't follow what they should do: "${rest}".` + (examples.length ? ` Orders read like: ${examples.join(' · ')}` : ''),
+  // Every unit he has, as a question names them.
+  everyone: 'all your units',
+  // "all units enemy": the verb left out. Answered by a tap (attack, hold).
+  aboutEnemy: (who) => `What should ${who} do about the enemy?`,
   // "everyone else hold" with no one else named.
   othersAlone: (said, example) => `"${said}" means every unit not named in your other orders, and no other is named. Name the others first: "${example}".`,
   // Keeping with another unit: the engine has no such order.

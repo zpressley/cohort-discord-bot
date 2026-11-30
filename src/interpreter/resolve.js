@@ -23,7 +23,7 @@ const { findPlace, DIRECTIONS, TILE_METRES } = require('../engine/map/places')
 const { isGridRef, gridTarget, gridLabel } = require('../engine/map/grid')
 const { coverFor } = require('../engine/battle/hiding')
 const { ORDERS_READ, PLACE, KIT, FOLLOW_WORDS, GROUND } = require('../narrator/words')
-const { lettersApart } = require('./grammar')
+const { lettersApart, EVERYONE_SOURCE, VERB_START } = require('./grammar')
 const { detectFeatures } = require('../engine/map/features')
 const { compassWord, KIND_WORDS: GROUND_KIND_WORDS } = require('../engine/map/places')
 const { unitsByKind, enemiesByKind } = require('./kinds')
@@ -359,6 +359,9 @@ function resolveIntents(intents, context) {
 
   // The units named in this set of orders: "everyone else" is the rest.
   const named = namedIn(intents, units, context.named)
+  // ... and those given an order of their own by name (not a unit kept by),
+  // which "everyone" in the same message leaves to that order.
+  const ownOrders = new Set(namedIn(intents, units, context.named, { kept: false }))
   // What places may be said by: his own edge, the ground to fight for, his
   // own units.
   let known = { homeEdge: context.homeEdge, ground: context.ground, groundNeeded: context.groundNeeded ?? null, units: context.allOwn ?? units, ...(context.camps ? { camps: context.camps } : {}) }
@@ -430,8 +433,17 @@ function resolveIntents(intents, context) {
       }
     }
     if (campWorkers.size && /^everyone/.test(intent.unitRef ?? '') && !intent.unitIds) match = { ...match, units: match.units.filter(u => !campWorkers.has(u.id)) }
+    // "everyone advance, skirmishers hold": an order that names a unit wins
+    // over "everyone" in the same message, whichever comes first. (With
+    // every unit named in other orders, "everyone" has no one left, and
+    // nothing to ask.)
+    if (!intent.unitIds && !intent.spring && match.units.length > 0 && (intent.unitRef === 'everyone' || EVERYONE_WORDS.test(String(intent.unitRef ?? '').trim()))) {
+      const left = match.units.filter(u => !ownOrders.has(u.id))
+      if (left.length === 0) continue
+      match = { ...match, units: left }
+    }
     if (match.units.length === 0) {
-      questions.push(`Who do you mean by "${match.unknown ?? intent.unitRef}"? Your units: ${units.map(u => u.id).join(', ')}.`)
+      questions.push(whoQuestion(match.unknown ?? intent.unitRef, units))
       continue
     }
 
@@ -807,11 +819,12 @@ function lyingInWait(battle, side) {
 // order for are questions, with the nearest orders it has.
 
 const OTHERS = /^(?:(?:all\s+)?(?:of\s+)?(?:the\s+)?(?:rest|others|other units|remaining units|remainder)(?:\s+of\s+(?:you|them|the army|my units|the units|my army))?|every(?:one|body)\s+else|all\s+(?:of\s+)?(?:the\s+)?(?:others|rest)|any(?:one|body)\s+else|all\s+else|all\s+other\s+units)$/i
-const EXCEPT = /^(?:every(?:one|body)|all(?:\s+units)?|all\s+of\s+you|the\s+(?:whole\s+)?army)\s+(?:except(?:\s+for)?|but|apart\s+from|other\s+than|save|besides)\s+(.+)$/i
+// (Everyone in any of its words: grammar.js, EVERYONE.)
+const EXCEPT = new RegExp(`^${EVERYONE_SOURCE}\\s+(?:except(?:\\s+for)?|but|apart\\s+from|other\\s+than|save|besides)\\s+(.+)$`, 'i')
 const FIRST_LINE = /^(?:the\s+)?(?:first|front|forward|leading)\s+line$/i
-const EVERYONE_WORDS = /^(?:everyone|everybody|all|all units|the army|army)$/i
-// "all troops", "the men", "all of you": everyone.
-const EVERYONE_TOO = /^(?:all\s+(?:of\s+)?)?(?:the\s+|my\s+|our\s+)?(?:troops|men|soldiers|forces|units|lads|boys|army|of you|you all|whole army|entire army|everyone|everybody)$/i
+// "all units", "every unit", "all troops", "the men", "all of you": everyone.
+const EVERYONE_WORDS = new RegExp(`^${EVERYONE_SOURCE}$`, 'i')
+const EVERYONE_TOO = EVERYONE_WORDS
 // His own units by kind (the engine's kinds: battle.matchesKind; and pikes).
 const OWN_KINDS = [
   ['cavalry', /^(?:cavalry|horse|horses|horsemen|riders|mounted|mounted troops)$/],
@@ -934,12 +947,12 @@ function looseUnits(bare, units) {
 }
 
 // The units named in a set of orders, for "everyone else".
-function namedIn(intents, units, extra = []) {
+function namedIn(intents, units, extra = [], { kept = true } = {}) {
   const ids = new Set(extra)
   for (const intent of intents) {
     if (intent.kind !== 'order') continue
     // (The unit kept by is named too: "everyone else follow the legionaries".)
-    if (intent.action === 'follow' && intent.friendRef) for (const u of resolveUnitsWide(intent.friendRef, units).units) ids.add(u.id)
+    if (kept && intent.action === 'follow' && intent.friendRef) for (const u of resolveUnitsWide(intent.friendRef, units).units) ids.add(u.id)
     if (intent.unitIds) { intent.unitIds.forEach(id => ids.add(id)); continue }
     const ref = String(intent.unitRef ?? '')
     if (!ref || EVERYONE_WORDS.test(ref) || OTHERS.test(ref) || EXCEPT.test(ref)) continue
@@ -1273,16 +1286,62 @@ function resolveWidened(intent, units, context) {
 // nearest orders it does read, in his own units' names.
 function notRead(line, context) {
   const units = context.units ?? []
-  const words = clean(line).split(' ')
-  for (let k = Math.min(4, words.length - 1); k >= 1; k--) {
-    const ref = words.slice(0, k).join(' ')
-    if (OTHERS.test(ref)) break
-    const found = resolveUnitsWide(ref, units)
-    if (found.units.length > 0 && !/^(?:everyone|everybody|all)$/i.test(ref)) {
-      return { question: ORDERS_READ.notReadFor(found.units.map(u => u.id).join(', '), words.slice(k).join(' '), examples(found.units[0], context)) }
+  const said = clean(line)
+  const known = whoFirst(said, units)
+  if (!known) {
+    // "warriors advance, everyone else hold" with no unit called warriors:
+    // who is the question, by the words before the order.
+    const who = said.match(/^(.{2,40}?)\s+(?:advance|attack|charge|hold|halt|withdraw|retreat|march|move|defend|hide|fall back)\b/i)?.[1]
+    if (who && !/[,.;]/.test(who) && !OTHERS.test(who) && who.split(' ').length <= 3 && !VERB_START.test(who) && units.length) return { question: whoQuestion(who, units) }
+    return { question: ORDERS_READ.notRead(said, examples(units[0], context)) }
+  }
+  const rest = said.split(' ').slice(known.words).join(' ')
+  const head = said.split(' ').slice(0, known.words).join(' ')
+  // "all units enemy", "warriors enemy": the verb left out. Who is known,
+  // and what to do about the enemy is his to say, never guessed.
+  if (ABOUT_ENEMY.test(rest)) {
+    const question = ORDERS_READ.aboutEnemy(known.who)
+    return {
+      question,
+      choice: {
+        question,
+        place: said,
+        options: [
+          { label: orderWords('say', { action: 'advance' }), text: `${head} attack the enemy` },
+          { label: orderWords('say', { action: 'hold' }), text: `${head} hold` }
+        ]
+      }
     }
   }
-  return { question: ORDERS_READ.notRead(clean(line), examples(units[0], context)) }
+  return { question: ORDERS_READ.notReadFor(known.who, rest, examples(known.units[0], context)) }
+}
+
+// What follows the words for who, when the verb is left out: the enemy.
+const ABOUT_ENEMY = /^(?:(?:at|on|against|vs\.?|versus|to|into)\s+)?(?:the\s+)?(?:enemy|enemies|foe|foes|them)[.!?]*$/i
+
+// The words a line begins with that say who, when it begins so: the longest
+// of up to five words that names his units, or everyone, with something
+// after it. "All your units" for everyone. (Not bare "all": "all the way".)
+function whoFirst(said, units) {
+  const words = clean(said).split(' ')
+  for (let k = Math.min(5, words.length - 1); k >= 1; k--) {
+    const ref = words.slice(0, k).join(' ')
+    if (OTHERS.test(ref)) return null
+    if (/^all$/i.test(ref)) continue
+    if (EVERYONE_WORDS.test(ref)) return units.length ? { who: ORDERS_READ.everyone, units, words: k } : null
+    const found = resolveUnitsWide(ref, units)
+    if (found.units.length > 0) return { who: found.units.map(u => u.id).join(', '), units: found.units, words: k }
+  }
+  return null
+}
+
+// "Who do you mean by ...?": unless the words begin with who, and go on
+// past it ("everyone advance, skirmishers"), when it is what, not who, that
+// was not understood.
+function whoQuestion(ref, units) {
+  const known = whoFirst(ref, units)
+  if (known) return ORDERS_READ.notReadFor(known.who, clean(ref).split(' ').slice(known.words).join(' '), [])
+  return `Who do you mean by "${ref}"? Your units: ${units.map(u => u.id).join(', ')}.`
 }
 
 const clean = (text) => String(text ?? '').replace(/\s+/g, ' ').trim()

@@ -162,6 +162,17 @@ function parseLine(line, options = {}) {
     if (/\bif\b/i.test(text)) return { kind: 'ask', unread: clean(line), question: `I don't follow "${clean(line)}".` }
   }
 
+  return saysWho(readPlain(text, line, extra), line)
+}
+
+// An order whose words for who are more than who (whoOnly) is not read:
+// the resolver says it knows who, but not what (`unread`).
+function saysWho(read, line) {
+  if (read.kind !== 'order' || whoOnly(read.unitRef)) return read
+  return { kind: 'ask', unread: clean(line), question: `I don't follow "${clean(line)}".` }
+}
+
+function readPlain(text, line, extra) {
   // A camp battle's camp: pitch it, move it, strike it, burn theirs.
   const camp = readCamp(text)
   if (camp) return { ...camp, ...extra }
@@ -352,7 +363,43 @@ function readOlder(text, line) {
 function order(unitRef, action, place, then, extra = {}) {
   // (A verb left before the order's own, "go around the left", names no one.)
   const who = /^(?:go|move|march|head|ride|walk|run|get|swing|wheel|sweep|circle|come|and|then)$/i.test(clean(unitRef)) ? '' : clean(unitRef)
-  return { kind: 'order', unitRef: who || 'everyone', action, place, then, ...extra }
+  // "all units", "every unit", "the whole army": everyone, said one way.
+  return { kind: 'order', unitRef: !who || EVERYONE.test(who) ? 'everyone' : who, action, place, then, ...extra }
+}
+
+// ── Everyone ───────────────────────────────────────────
+//
+// Every unit he has, in the words people use: "everyone", "all units",
+// "every unit", "each unit", "all my men", "the whole army", "all forces",
+// "the whole lot". The one list: the grammar reads these as everyone,
+// orders.js cuts a line where a piece begins with one, and resolve.js finds
+// his units by it.
+const EVERYONE_SOURCE = '(?:(?:all\\s+(?:of\\s+)?)?(?:the\\s+|my\\s+|our\\s+|your\\s+)?(?:troops|men|soldiers|forces|units|lads|boys|army|lot|(?:whole|entire)\\s+(?:army|lot|force)|everyone|everybody)' +
+  '|all\\s+of\\s+(?:you|them|us)|of\\s+you|you\\s+all|all|every(?:one|body)|(?:every|each)(?:\\s+single)?\\s+(?:unit|man|soldier|one(?:\\s+of\\s+you)?|of\\s+you))'
+const EVERYONE = new RegExp(`^${EVERYONE_SOURCE}$`, 'i')
+// What may follow "everyone" in the words for who: "everyone else",
+// "everyone except the velites", "all but the horse".
+const EVERYONE_TAIL = /^(?:else|except\b.*|but\b.*|apart from\b.*|other than\b.*|save\b.*|besides\b.*)$/i
+// Words that give an order. A unit's name never holds one: words for who
+// that do ("everyone advance, skirmishers") are two orders run together.
+const ORDER_WORD = /\b(?:advance|attack|charge|hold|halt|withdraw|retreat|march|move|defend|hide|ambush|search|shoot|stop|stay|wait|fall back|engage|storm|assault|occupy|seize|capture)\b/i
+
+// Do the words for who say who, and nothing more? Not when they hold an
+// order of their own, or go on past "all units" ("all units enemy,
+// skirmishers"): the line is two pieces run together, or a piece with its
+// verb left out, and is asked about, never read as one order.
+function whoOnly(ref) {
+  const who = clean(ref)
+  if (!who || who === 'everyone') return true
+  if (ORDER_WORD.test(who)) return false
+  // The longest "everyone" it begins with (but bare "all": "all the archers").
+  const words = who.split(' ')
+  for (let k = Math.min(5, words.length - 1); k >= 1; k--) {
+    const head = words.slice(0, k).join(' ')
+    if (!EVERYONE.test(head) || /^all$/i.test(head)) continue
+    return EVERYONE_TAIL.test(words.slice(k).join(' '))
+  }
+  return true
 }
 
 // ── The camp (a camp battle's) ─────────────────────────
@@ -448,12 +495,15 @@ function readStage3(text, extra) {
     const words = clean(m[3])
     const marked = /^(?:their|those|enemy|the enemy)\b/i.test(words) || /^go |^ride |^run /i.test(m[2])
     const bare = clean(words.replace(THE_ENEMY, ''))
-    if (bare && (marked || KINDS.some(([, pattern]) => pattern.test(bare.replace(/\s+at\s+.+$/i, ''))))) {
+    // (Not an enemy that holds an order of its own: "everyone charge
+    // skirmishers hold" is two orders, not a charge at "skirmishers hold".)
+    if (bare && !ORDER_WORD.test(bare) && (marked || KINDS.some(([, pattern]) => pattern.test(bare.replace(/\s+at\s+.+$/i, ''))))) {
       return order(m[1], 'attack', null, null, { ...extra, enemyRef: bare })
     }
   }
   m = text.match(ATTACK_PLACE)
-  if (m && !NOT_A_PLACE.test(clean(m[2])) && !/\s(?:to|towards|toward)\s/i.test(text)) {
+  // (Nor a place that holds an order of its own: "charge skirmishers hold".)
+  if (m && !NOT_A_PLACE.test(clean(m[2])) && !ORDER_WORD.test(m[2]) && !/\s(?:to|towards|toward)\s/i.test(text)) {
     return order(m[1], 'attack', clean(m[2]), null, extra)
   }
   return null
@@ -762,4 +812,4 @@ function readWidened(text, extra) {
   return null
 }
 
-module.exports = { parseLine, KINDS, tidy, VERB_START, lettersApart, nearestWord }
+module.exports = { parseLine, KINDS, tidy, VERB_START, lettersApart, nearestWord, EVERYONE, EVERYONE_SOURCE }
