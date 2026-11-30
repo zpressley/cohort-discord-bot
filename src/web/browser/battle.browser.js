@@ -619,7 +619,8 @@ test('on a phone: a Commander the battle is not waiting on sees his orders with 
     const { seats, game, other } = found
     // One of his units has sent no word for longer than it should (by hand).
     const far = Object.keys(game.word[other].units).find(id => id !== game.battle.commanders[other].unitId && !game.word[other].units[id].gone)
-    Object.assign(game.word[other].units[far], { overdue: true, live: false })
+    Object.assign(game.word[other].units[far], { overdue: true, live: false, heard: Math.max(0, game.battle.turn - 5) })
+    const silentFor = (game.battle.turn - game.word[other].units[far].heard) * 10
 
     const p = await page(browser, errors, { width: 390, height: 844 })
     await p.goto(`${base}/b/${seats[other]}`)
@@ -630,9 +631,11 @@ test('on a phone: a Commander the battle is not waiting on sees his orders with 
     assert.equal(await p.textContent('#change'), 'Send new orders', 'he may change his mind, unasked')
     if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT.replace('.png', '-with-the-army.png') })
     await p.click('[data-tab="army"]')
-    const card = p.locator('.unit-card', { hasText: 'no word of them since' })
+    // How long it has been, and where and what they last were, at a glance
+    // (ruled 2026-11-30: "seemingly lost forever").
+    const card = p.locator('.unit-card', { hasText: `No word for ${silentFor} min:` })
     assert.equal(await card.count(), 1)
-    assert.match(await card.textContent(), /no word/)
+    assert.match(await card.textContent(), /No word for \d+ min: last known at [A-J]\d+-[NS][EW], /)
     assert.doesNotMatch(await p.textContent('#panel-body'), /cut off/i)
     if (process.env.SHOT) {
       await card.scrollIntoViewIfNeeded()

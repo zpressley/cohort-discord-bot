@@ -129,7 +129,9 @@ function clusterLabel(group, ghost, aged = false, own = true) {
     // Your units known by rider: their names, and how old the word is (the
     // server's words: "20 min ago", or cut off).
     const oldest = group.reduce((a, b) => ((b.word?.minutesAgo ?? 0) > (a.word?.minutesAgo ?? 0) ? b : a))
-    const when = group.some(u => u.word?.cutOff) ? 'cut off' : group.some(u => u.word?.noWord) ? 'no word' : oldest.word?.said ?? ''
+    // No word: for how long, the longest of them ("no word for 50 min").
+    const silent = group.filter(u => u.word?.noWord).reduce((a, b) => (!a || b.word.minutesAgo > a.word.minutesAgo ? b : a), null)
+    const when = group.some(u => u.word?.cutOff) ? 'cut off' : silent ? silent.word.said : oldest.word?.said ?? ''
     return `${group.length <= 2 ? group.map(g => g.name).join(', ') : `${group.length} units`}, ${when}`
   }
   if (ghost) {
