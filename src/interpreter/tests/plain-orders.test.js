@@ -160,7 +160,7 @@ test('"go around their left" is a question offering the ends of the enemy he has
 
 test('an order not understood says which part, and offers orders in his own units\' names', async () => {
   const r = await read('legionaries go nuts')
-  assert.match(r.questions[0], /^I know red_legionaries, but I don't follow what you want of them: "go nuts"\. Orders read like: /)
+  assert.match(r.questions[0], /^I know you mean red_legionaries, but I don't follow what they should do: "go nuts"\. Orders read like: /)
   assert.match(r.questions[0], /legionaries advance/)
   // (Crownhill's ground is three fords: all of them, shared out.)
   assert.match(r.questions[0], /everyone take the fords/)
