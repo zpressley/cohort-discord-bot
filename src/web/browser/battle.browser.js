@@ -943,7 +943,7 @@ test('the big map on a phone: it opens on your army at a size to read, zooms and
 
     // Two fingers pinch it bigger.
     const pinchFrom = (await svgBox()).width
-    const pt = (dx, id) => ({ x: mid.x + dx, y: mid.y, id })
+    const pt =(dx, id) => ({ x: mid.x + dx, y: mid.y, id })
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pt(-20, 1), pt(20, 2)] })
     for (const d of [30, 45, 60, 80]) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [pt(-d, 1), pt(d, 2)] })
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
@@ -1160,7 +1160,19 @@ test('the big map on a phone: after a turn it comes back to your army unless you
     }
     await send('everyone advance')
     await send('everyone advance')
-    assert.ok(await centredOn(await own()), 'he did not move the map: it follows his army')
+    {
+      const units = await own()
+      const away = await outOfWindow(p, units)
+      assert.ok(away.length < units.length, 'he did not move the map: it follows his army')
+      // The rest are next to those in it, or a mark at the edge points to them.
+      const seen = units.filter(u => !away.includes(u.name))
+      const marks = (await p.locator('.army-mark').allTextContents()).join(' ')
+      for (const name of away) {
+        const u = units.find(v => v.name === name)
+        const near = seen.some(v => Math.max(Math.abs(v.position.x - u.position.x), Math.abs(v.position.y - u.position.y)) <= 6)
+        assert.ok(near || marks.includes(name) || /\d units/.test(marks), `${name}, out of the window, is next to the rest or a mark points to it`)
+      }
+    }
     await roughShot(p, 'map-follows')
 
     // He moves the map himself: it stays where he put it.
@@ -1173,7 +1185,7 @@ test('the big map on a phone: after a turn it comes back to your army unless you
     const tap = await p.locator('#find-army').boundingBox()
     assert.ok(tap.height >= 44, 'a finger\'s size')
     await p.click('#find-army')
-    assert.ok(await centredOn(await own()), 'Your army: the map is on his army')
+    assert.deepEqual(await outOfWindow(p, await own()), [], 'Your army: the whole of his army is in the window')
     const tent = await view()
     await p.click('#find-you')
     assert.ok(await centredOn(tent.own.filter(u => u.id === tent.commander.unitId)), 'You: the map is on the unit he rides with')
@@ -1939,5 +1951,110 @@ test('with reduced motion asked for, a unit that crossed a river does not move a
     await p.waitForSelector('.dispatch')
     assert.equal(await p.evaluate(() => document.getAnimations().length), 0, 'nothing moves')
     assert.equal(await p.locator('#watch-again').count(), 0)
+  })
+})
+
+// Units sent far go silent (docs/DECISIONS.md, November 30, 2026), and on a
+// phone they must still be found: Crownhill, a Commander on the field, the
+// Axemen and the Spearmen sent on wide flank marches until there is no
+// word of them.
+async function farFlanks(store) {
+  const c = store.commanders.create({ faction: 'germania', kind: 'wall', holds: 'survival' })
+  const seat = store.muster({ opponent: 'computer', side: 'red', map: 'crownhill', kind: 'pitched', faction: 'germania', enemyFaction: 'berbers', seed: 1, commander: c.token }).seats.red
+  const legs = { red_axemen: ['B3-SE', 'F2-NE', 'I3-NE', 'J6-NW'], red_spearmen: ['C9-NW', 'D9-NE', 'H10-NW', 'J7-SW'] }
+  const leg = { red_axemen: 0, red_spearmen: 0 }
+  let view = store.view(seat)
+  for (let turn = 0; turn < 9; turn++) {
+    const lines = []
+    for (const id of Object.keys(legs)) {
+      const u = view.own.find(v => v.id === id)
+      if (!u) continue
+      if (turn > 0 && u.at === legs[id][leg[id]] && leg[id] < legs[id].length - 1) leg[id]++
+      else if (turn > 0) continue
+      lines.push(`${u.name} march to ${legs[id][leg[id]]}.`)
+    }
+    await store.submit(seat, lines.join('\n'))
+    view = store.view(seat)
+  }
+  return { seat, own: view.own.filter(u => u.position) }
+}
+// The names of those of these units whose counters are not wholly in the
+// map's window (or, with clear, lie under its buttons or its hint).
+const outOfWindow = (p, units, { clear = false } = {}) => p.evaluate(([units, clear]) => {
+  const box = (el) => el.getBoundingClientRect()
+  const w = box(document.getElementById('map-scroll'))
+  const covers = clear ? ['.map-find', '.map-tools', '#map-hint'].map(s => box(document.querySelector(s))) : []
+  const meets = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+  return units.filter(u => {
+    const g = document.querySelector(`#map-scroll .mover[data-side="own"][data-unit="${CSS.escape(u.id)}"]`)
+    if (!g) return true
+    const b = box(g)
+    return b.left < w.left || b.right > w.right || b.top < w.top || b.bottom > w.bottom || covers.some(c => meets(b, c))
+  }).map(u => u.name)
+}, [units, clear])
+
+test('on a phone, one tap on "Your army" brings every one of your units into the window, a far unit with no word among them', { skip }, async () => {
+  await withApp(async ({ base, browser, errors, store }) => {
+    const { seat, own } = await farFlanks(store)
+    assert.ok(own.some(u => u.word?.noWord), 'a unit of his has gone silent')
+    const p = await page(browser, errors, { width: 390, height: 844 })
+    await p.goto(`${base}/b/${seat}`)
+    await p.waitForSelector('#map-scroll svg')
+    assert.notDeepEqual(await outOfWindow(p, own), [], 'as it opens, some of his units are out of the window')
+    await p.click('#find-army')
+    await p.waitForTimeout(400)
+    assert.deepEqual(await outOfWindow(p, own, { clear: true }), [], 'every unit of his is in the window, clear of the buttons and the hint')
+    // Their labels too, whole.
+    const cut = await p.evaluate(() => {
+      const w = document.getElementById('map-scroll').getBoundingClientRect()
+      return [...document.querySelectorAll('#map-scroll .map-labels .unit-name')].map(t => [t.textContent, t.getBoundingClientRect()])
+        .filter(([, b]) => b.left < w.left || b.right > w.right || b.top < w.top || b.bottom > w.bottom).map(([text]) => text)
+    })
+    assert.deepEqual(cut, [], 'every label is whole in the window')
+    assert.match(await p.evaluate(() => [...document.querySelectorAll('#map-scroll .unit-name')].map(t => t.textContent).join(' | ')), /Axemen, no word for \d+ min/)
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= 390), 'no sideways scroll')
+  })
+})
+
+test('on a phone, a unit of yours out of the window and away from the rest has a mark at the window\'s edge with its name, and a tap on it brings it into view', { skip }, async () => {
+  await withApp(async ({ base, browser, errors, store }) => {
+    const { seat, own } = await farFlanks(store)
+    const p = await page(browser, errors, { width: 390, height: 844 })
+    await p.goto(`${base}/b/${seat}`)
+    await p.waitForSelector('#map-scroll svg')
+    const axemen = own.find(u => u.name === 'Axemen')
+    assert.deepEqual(await outOfWindow(p, [axemen]), ['Axemen'], 'the Axemen are out of the window')
+    const mark = p.locator('.army-mark', { hasText: 'Axemen' })
+    assert.equal(await mark.count(), 1, 'a mark names them')
+    assert.ok((await mark.boundingBox()).height >= 44, 'a finger\'s size')
+    await mark.click()
+    assert.deepEqual(await outOfWindow(p, [axemen]), [], 'the tap brings them into view')
+    assert.equal(await p.locator('.army-mark', { hasText: 'Axemen' }).count(), 0, 'in view: no mark')
+  })
+})
+
+test('a label at the edge of the window is wholly inside it', { skip }, async () => {
+  await withApp(async ({ base, browser, errors, store }) => {
+    const { seat } = await farFlanks(store)
+    const p = await page(browser, errors, { width: 390, height: 844 })
+    await p.goto(`${base}/b/${seat}`)
+    await p.waitForSelector('#map-scroll svg')
+    // Move the map so that the Axemen's label, where it is drawn, would lie
+    // across the top of the window and its left edge.
+    await p.evaluate(() => {
+      const scroll = document.getElementById('map-scroll')
+      const svg = scroll.querySelector('svg')
+      const scale = svg.clientWidth / Number(svg.getAttribute('width'))
+      const t = [...svg.querySelectorAll('.map-labels .unit-name')].find(t => /^Axemen/.test(t.textContent))
+      const b = t.getBBox()
+      scroll.scrollTop = b.y * scale + 6
+      scroll.scrollLeft = b.x * scale + 20
+    })
+    await p.waitForTimeout(200)
+    const { label, window: w } = await p.evaluate(() => {
+      const t = [...document.querySelectorAll('#map-scroll .map-labels .unit-name')].find(t => /^Axemen/.test(t.textContent))
+      return { label: t.getBoundingClientRect().toJSON(), window: document.getElementById('map-scroll').getBoundingClientRect().toJSON() }
+    })
+    assert.ok(label.top >= w.top && label.left >= w.left && label.right <= w.right && label.bottom <= w.bottom, `the label is wholly in the window (${JSON.stringify(label)} in ${JSON.stringify(w)})`)
   })
 })

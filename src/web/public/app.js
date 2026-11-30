@@ -1561,6 +1561,7 @@ async function tent(token) {
     const scale = svg.clientWidth / Number(svg.getAttribute('width'))
     const vw = scroll.clientWidth
     const vh = scroll.clientHeight
+    const taken = []
     marks.innerHTML = (state.view.objectives ?? []).map((o, i) => {
       const xs = o.tiles.map(t => (26 + t.x * TILE) * scale - scroll.scrollLeft)
       const ys = o.tiles.map(t => (26 + t.y * TILE) * scale - scroll.scrollTop)
@@ -1576,19 +1577,166 @@ async function tent(token) {
       const w = (o.name.length + 2) * 8 + 24
       const left = Math.round(Math.max(10 + w / 2, Math.min(vw - 64 - w / 2, vw / 2 + dx * t)))
       const top = Math.round(Math.max(80, Math.min(vh - 110, vh / 2 + dy * t)))
+      taken.push({ left, top, w })
       return `<button class="btn ground-mark" type="button" data-ground="${i}" style="left: ${left}px; top: ${top}px">${esc(arrow)} ${esc(o.name)}</button>`
-    }).join('')
+    }).join('') + armyMarks(scale, vw, vh, taken)
     marks.querySelectorAll('[data-ground]').forEach(b => b.addEventListener('click', () => {
       const o = state.view.objectives[Number(b.dataset.ground)]
       centreOn(o.tiles.map(position => ({ position })))
       markGround()
     }))
+    marks.querySelectorAll('[data-away]').forEach(b => b.addEventListener('click', () => {
+      const group = awayGroups[Number(b.dataset.away)]
+      if (group) showUnits(group)
+    }))
+    keepLabelsIn(scale, vw, vh)
+  }
+
+  // ── Finding his units, the far ones too (docs/DECISIONS.md, "How far
+  // units were made findable on a phone") ──
+  // The part of the map's window nothing lies over: below "Your army",
+  // left of the tools, above the hint.
+  function clearRect({ hint = true } = {}) {
+    const s = scroll.getBoundingClientRect()
+    const r = { left: 6, top: 6, right: scroll.clientWidth - 6, bottom: scroll.clientHeight - 6 }
+    const over = (selector) => {
+      const b = document.querySelector(selector)?.getBoundingClientRect()
+      return b && b.width && b.height ? { left: b.left - s.left, top: b.top - s.top, bottom: b.bottom - s.top } : null
+    }
+    const find = over('.map-find')
+    if (find) r.top = Math.max(r.top, find.bottom + 6)
+    const tools = over('.map-tools')
+    if (tools) r.right = Math.min(r.right, tools.left - 6)
+    const words = hint && over('#map-hint')
+    if (words) r.bottom = Math.min(r.bottom, words.top - 6)
+    return r
+  }
+  // His units in groups: those within GAP tiles of each other, one group.
+  const GAP = 6
+  function groupsOf(units) {
+    let groups = []
+    for (const u of units) {
+      const near = groups.filter(g => g.some(v => Math.max(Math.abs(v.position.x - u.position.x), Math.abs(v.position.y - u.position.y)) <= GAP))
+      groups = [...groups.filter(g => !near.includes(g)), [...near.flat(), u]]
+    }
+    const order = (u) => units.indexOf(u)
+    return groups.map(g => g.sort((a, b) => order(a) - order(b))).sort((a, b) => order(a[0]) - order(b[0]))
+  }
+  // The main body: the biggest group; of two as big, the one he rides with.
+  function mainBody(units) {
+    const rides = state.view.commander?.unitId
+    const groups = groupsOf(units)
+    return groups.reduce((a, b) => (b.length > a.length || (b.length === a.length && b.some(u => u.id === rides) && !a.some(u => u.id === rides)) ? b : a))
+  }
+  // Where his units and their labels lie, in px of the map at scale s: the
+  // counter, and the label under it ("Axemen, no word for 50 min").
+  function unitsBox(units, s) {
+    const box = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity }
+    for (const u of units) {
+      const x = (26 + u.position.x * TILE + TILE / 2) * s
+      const y = (26 + u.position.y * TILE + TILE / 2) * s
+      const words = u.word && !u.word.live && u.word.said ? `${u.name}, ${u.word.said}` : String(u.name ?? '')
+      const half = Math.max(18, (words.length * 0.58 * 11 + 10) / 2)
+      box.x0 = Math.min(box.x0, x - half)
+      box.x1 = Math.max(box.x1, x + half)
+      box.y0 = Math.min(box.y0, y - 20)
+      box.y1 = Math.max(box.y1, y + 40)
+    }
+    return box
+  }
+  // These units, labels and all, in the middle of the clear part of the
+  // window; zoomed out as far as it must be first (down to the whole field)
+  // when asked.
+  function showUnits(units, { zoomOut = false } = {}) {
+    if (!units.length) return
+    const svg = scroll.querySelector('svg')
+    const W = Number(svg.getAttribute('width'))
+    const inside = (b, r) => b.x1 - b.x0 <= r.right - r.left && b.y1 - b.y0 <= r.bottom - r.top
+    if (zoomOut) {
+      const least = wholeZoom()
+      let z = state.zoom
+      while (z > least && !inside(unitsBox(units, z), clearRect())) z = Math.max(least, z / 1.05)
+      if (z < state.zoom) {
+        state.zoom = z
+        if (before !== null) { before = null; document.getElementById('whole').setAttribute('aria-pressed', 'false') }
+        svg.style.width = `${Math.round(W * z)}px`
+        relabel()
+      }
+    }
+    const b = unitsBox(units, svg.clientWidth / W)
+    // Clear of the buttons and the hint if they can be; else of the
+    // buttons; else the whole window.
+    const r = [clearRect(), clearRect({ hint: false })].find(r => inside(b, r)) ?? { left: 0, top: 0, right: scroll.clientWidth, bottom: scroll.clientHeight }
+    scroll.scrollLeft = (b.x0 + b.x1) / 2 - (r.left + r.right) / 2
+    scroll.scrollTop = (b.y0 + b.y1) / 2 - (r.top + r.bottom) / 2
+    placed = { left: scroll.scrollLeft, top: scroll.scrollTop }
+    markGround()
+  }
+  // A quiet mark at the window's edge for each group of his units out of
+  // it and away from those in it: their names and which way they lie. A
+  // tap brings them into view.
+  let awayGroups = []
+  function armyMarks(scale, vw, vh, taken) {
+    const own = state.shown ? [] : onMap(state.view).own
+    const at = (u) => ({ x: (26 + u.position.x * TILE + TILE / 2) * scale - scroll.scrollLeft, y: (26 + u.position.y * TILE + TILE / 2) * scale - scroll.scrollTop })
+    const inView = (u) => { const p = at(u); return p.x > 0 && p.x < vw && p.y > 0 && p.y < vh }
+    const seen = own.filter(inView)
+    awayGroups = groupsOf(own).filter(g => !g.some(u => seen.includes(u)))
+    return awayGroups.map((g, i) => {
+      const ps = g.map(at)
+      const dx = ps.reduce((s, p) => s + p.x, 0) / ps.length - vw / 2
+      const dy = ps.reduce((s, p) => s + p.y, 0) / ps.length - vh / 2
+      const arrow = ARROWS[(Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) + 8) % 8]
+      const names = g.length === 1 ? g[0].name : g.length === 2 ? `${g[0].name} and ${g[1].name}` : `${g.length} units`
+      const t = Math.min((vw / 2 - 40) / Math.max(1, Math.abs(dx)), (vh / 2 - 40) / Math.max(1, Math.abs(dy)))
+      const w = (String(names).length + 2) * 8 + 24
+      const left = Math.round(Math.max(10 + w / 2, Math.min(vw - 64 - w / 2, vw / 2 + dx * t)))
+      // (Moved along the edge off any mark already there.)
+      const want = Math.round(Math.max(80, Math.min(vh - 110, vh / 2 + dy * t)))
+      const meets = (top) => taken.some(m => Math.abs(m.top - top) < 50 && Math.abs(m.left - left) < (m.w + w) / 2 + 6)
+      const top = [0, 50, -50, 100, -100].map(d => want + d).find(top => top >= 80 && top <= vh - 110 && !meets(top)) ?? want
+      taken.push({ left, top, w })
+      return `<button class="btn army-mark" type="button" data-away="${i}" style="left: ${left}px; top: ${top}px">${esc(arrow)} ${esc(names)}</button>`
+    }).join('')
+  }
+  // A label partly out of the window is moved in, so that it reads whole.
+  function keepLabelsIn(scale, vw, vh) {
+    const svg = scroll.querySelector('svg')
+    const PAD = 4
+    // (The window, or the map's own edge where it ends inside the window.)
+    const right = Math.min(vw, svg.clientWidth - scroll.scrollLeft)
+    const bottom = Math.min(vh, svg.clientHeight - scroll.scrollTop)
+    for (const t of svg.querySelectorAll('.map-labels .unit-name')) {
+      const b = t.getBBox()
+      const x0 = b.x * scale - scroll.scrollLeft
+      const x1 = (b.x + b.width) * scale - scroll.scrollLeft
+      const y0 = b.y * scale - scroll.scrollTop
+      const y1 = (b.y + b.height) * scale - scroll.scrollTop
+      let dx = 0
+      let dy = 0
+      if (x1 > 0 && x0 < right && y1 > 0 && y0 < bottom) {
+        if (x0 < PAD) dx = PAD - x0
+        else if (x1 > right - PAD) dx = Math.max(PAD - x0, right - PAD - x1)
+        if (y0 < PAD) dy = PAD - y0
+        else if (y1 > bottom - PAD) dy = bottom - PAD - y1
+      }
+      if (dx || dy) t.setAttribute('transform', `translate(${(dx / scale).toFixed(1)} ${(dy / scale).toFixed(1)})`)
+      else t.removeAttribute('transform')
+    }
   }
 
   function centreOnArmy() {
     // Held, the map opens where he is held.
-    const own = state.view.commander?.heldPosition ? [{ position: state.view.commander.heldPosition }] : onMap(state.view).own
-    centreOn(own)
+    if (state.view.commander?.heldPosition) return centreOn([{ position: state.view.commander.heldPosition }])
+    // Else at the zoom he has: all his units if they fit the window, else
+    // his main body (never the empty ground between two groups); the marks
+    // at the edge point to the rest.
+    const own = onMap(state.view).own
+    if (!own.length) return
+    const svg = scroll.querySelector('svg')
+    const b = unitsBox(own, svg.clientWidth / Number(svg.getAttribute('width')))
+    const r = clearRect({ hint: false })
+    showUnits(b.x1 - b.x0 <= r.right - r.left && b.y1 - b.y0 <= r.bottom - r.top ? own : mainBody(own))
   }
   function centreOn(units) {
     if (!units.length) return
@@ -1617,23 +1765,13 @@ async function tent(token) {
     moved = false
   }
   // One tap to find his army (the whole of it in the window if the zoom
-  // allows, zoomed out if it must be), and one to find himself.
+  // allows, zoomed out if it must be), and one to find himself. The whole of
+  // it: those he has had no word of at their last known places too, and
+  // their labels, clear of the buttons and the hint.
   document.getElementById('find-army').addEventListener('click', () => {
     const own = onMap(state.view).own
     if (!own.length) return centreOnArmy()
-    const svg = scroll.querySelector('svg')
-    const W = Number(svg.getAttribute('width'))
-    const xs = own.map(u => u.position.x)
-    const ys = own.map(u => u.position.y)
-    const spanX = (Math.max(...xs) - Math.min(...xs) + 4) * TILE
-    const spanY = (Math.max(...ys) - Math.min(...ys) + 4) * TILE
-    const fit = Math.min(scroll.clientWidth / spanX, scroll.clientHeight / spanY)
-    if (fit < state.zoom) {
-      state.zoom = Math.max(wholeZoom(), fit)
-      svg.style.width = `${Math.round(W * state.zoom)}px`
-      relabel()
-    }
-    centreOn(own)
+    showUnits(own, { zoomOut: true })
   })
   document.getElementById('find-you').addEventListener('click', () => {
     const c = state.view.commander

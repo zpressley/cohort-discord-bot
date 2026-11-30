@@ -7958,3 +7958,91 @@ Guesses, and the readings not taken:
   "Watch the turn again" plays it, rather than waiting for a real battle
   to bring one over in a turn: the same drawing, and a test that does not
   turn on how a battle falls out.
+
+### How far units were made findable on a phone (Claude's choices, open to change)
+
+The ruling is above ("Rulings, November 30, 2026 (units sent far go
+silent)"). Zach's words, November 30, 2026: "Units sent on long missions
+are seemingly lost forever. I sent two units around to flank and they are
+gone and have not heard from them". What was left after that ruling was
+built: on a phone (390 by 844) the far units sat at or past the edge of
+the map's window with their labels cut off, and "Your army" did not bring
+them into view.
+
+What was found (Crownhill, a Commander on the field, the Axemen and the
+Spearmen sent on wide flank marches, turn 10; the map's window is 390 by
+354 px):
+
+- "Your army" centred on the **average** of his units, not the middle of
+  them: with the Axemen far north and the Spearmen far south-east, the
+  average lay 3.5 tiles below the middle, and the Axemen's label ended up
+  at the window's top edge, cut.
+- It worked out the zoom from the **whole window**, though the buttons at
+  its head, the tools down its right side and the hint at its foot cover
+  about a third of it, and it left out the labels, which are as wide as
+  160 px ("Spearmen, no word for 50 min").
+- A label is drawn where its unit is; nothing kept it inside the window,
+  or inside the map where the map ends short of the window (zoomed out to
+  the whole field, the Spearmen's label ran off the map's right edge).
+
+What was built (all in `src/web/public/app.js` and `app.css`; nothing
+animates):
+
+- **"Your army"** finds the part of the window nothing covers (measured
+  from the buttons and the hint on the page, so phone and desktop alike),
+  zooms out in steps of 5% until every unit of his, the ones with no word
+  at their last known places among them, fits there with room for its
+  label (estimated from its words, 11 px type), down to the whole field
+  at the least; then puts the middle of them in the middle of that part.
+  If even the whole field does not fit it clear of the hint, then clear
+  of the buttons only, then anywhere in the window. On the replay above
+  it zooms from 633 px to 325 px wide (the whole field) and every unit
+  and every label is whole in the window.
+- **A label partly out of the window is moved in** until it is whole (4
+  px from the edge), on every scroll and every drawing of the map; a
+  label wholly out of the window is left where it is. The window's edge
+  here is also the map's own edge where the map ends inside the window.
+- **When a turn comes back and he has not moved the map himself:** at
+  the zoom he has, all his units if they fit the window (clear of the
+  buttons), else his **main body**; never the empty ground between two
+  groups. His units are taken in groups (each within 6 tiles of another
+  of the group); the main body is the biggest group, and of two as big,
+  the one he rides with. The same is how the map comes back to the army
+  from "the whole field" and where it opens when the army and the ground
+  to fight for do not fit together.
+- **A mark at the window's edge** for each group of his units out of the
+  window and away from every unit of his in it: which way they lie and
+  their names ("↑ Axemen", "Axemen and Spearmen", "3 units" for more,
+  the word the map's labels use). It is quieter than the marks for the
+  ground to fight for (thin rule, softer ink, not bold), 44 px tall, and
+  moved along the edge off a mark already there. A tap brings that group
+  into view at the zoom he has. Units just over the edge next to others
+  in the window get no mark: the window already shows where they are.
+
+Guesses, and the readings not taken:
+
+- "Least surprising" after a turn was read as **keep his zoom, and move
+  only to show his army**, as the suggestion in the task said. The other
+  reading: zoom out after every turn until the whole army fits, as "Your
+  army" does. Not taken: he would lose the zoom he chose each turn, and on
+  a phone the whole field is too small to read; "Your army" is one tap.
+- The main body is the **biggest group**, not where the Commander is. The
+  other reading: always centre on the Commander's unit (that is "You").
+- Groups are cut at **6 tiles** apart, about the distance at which a
+  unit is no longer "with" the others on a phone's window at the usual
+  zoom (15 px a tile, 26 tiles across). A guess, not measured further.
+- A label is moved in only when **part** of it is in the window. The
+  other reading: pull in the labels of units wholly out of the window
+  too. Not taken: a name at the edge with no counter under it would read
+  as a unit there; the marks do that job.
+
+Checks: `npm test` 1258 pass, 7 skipped; `npm run test:browser --
+--trace off` 44 pass. New browser tests: "on a phone, one tap on "Your army"
+brings every one of your units into the window, a far unit with no word
+among them"; "on a phone, a unit of yours out of the window and away from
+the rest has a mark at the window's edge with its name, and a tap on it
+brings it into view"; "a label at the edge of the window is wholly inside
+it". The test of the map following his army after a turn now asks that
+his army is in the window or a mark points to it, not that the window is
+on the average of his units. Screenshots before and after at 390 by 844
+were looked at.
