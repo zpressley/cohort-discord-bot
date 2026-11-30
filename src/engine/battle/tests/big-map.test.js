@@ -100,12 +100,15 @@ test('a full battle runs on a 2 km map: both armies cross the old 40-column limi
 test('a broken unit on a 2 km map flees all the way to its own edge', () => {
   // A doomed blue levy right next to a red elite, close to blue's east edge.
   // It must break, run east and leave the field at x = 79, not at 39.
+  // (A tile further east than it stood until November 30, 2026, when a
+  // broken unit began to pay for leaving the fight it broke in: from 73 it
+  // stopped a tile short of the edge and rallied there.)
   const result = runBattle(spec({
     standingOrders: { red: 'advance' },
     units: [
-      soldier('red_elite', 'red', 72, 20, { quality: 'elite', primaryWeapon: 'great_axe' }),
+      soldier('red_elite', 'red', 73, 20, { quality: 'elite', primaryWeapon: 'great_axe' }),
       soldier('red_anchor', 'red', 10, 70),
-      soldier('blue_levy', 'blue', 73, 20, {
+      soldier('blue_levy', 'blue', 74, 20, {
         quality: 'levy', armor: 'no_armor', shield: 'no_shield', primaryWeapon: 'daggers'
       }),
       soldier('blue_anchor', 'blue', 60, 75)

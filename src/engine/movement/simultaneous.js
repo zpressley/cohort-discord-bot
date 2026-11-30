@@ -237,6 +237,20 @@ function resolveSimultaneousMovement(world, orders, map, options = {}) {
       plan.blockedBy = null
       anyoneMoving = true
 
+      // Running, it went by these enemies within a tile on its way: the
+      // battle decides which of them cut at it as it passed (battle.js,
+      // pursuit of units in flight).
+      // So, too, an enemy that comes up within a tile of a running unit
+      // (horse riding down foot, that stop beside it as it runs on).
+      for (const n of map.neighbors(unit.position)) {
+        for (const e of occupancy.get(positionKey(n)) ?? []) {
+          if (e.side === unit.side) continue
+          if (plan.fleeing && !hidden.has(e.id)) (plan.passedBy ??= new Set()).add(e.id)
+          const other = plans.get(e.id)
+          if (!plan.fleeing && other?.fleeing && !hidden.has(unit.id)) (other.passedBy ??= new Set()).add(unit.id)
+        }
+      }
+
       // An ambush within reach may spring on this unit, and catch it here.
       if (ambushers.size > 0) {
         const lying = map.neighbors(unit.position)
@@ -285,6 +299,7 @@ function resolveSimultaneousMovement(world, orders, map, options = {}) {
       blockedBy: plan.blockedBy,
       ...(plan.stumbledOn ? { stumbledOn: plan.stumbledOn } : {}),
       ...(plan.ambushedBy ? { ambushedBy: plan.ambushedBy } : {}),
+      ...(plan.passedBy ? { passedBy: [...plan.passedBy].sort() } : {}),
       terrain: map.terrainAt(plan.unit.position)
     })
   }

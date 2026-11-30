@@ -465,7 +465,14 @@ const PURSUIT = {
   // it past the turn cap.
   TRAPPED_FRACTION: 0.30,
   MIN_KILLED: 1,            // a caught fleeing man dies; no asymptotic remnants
-  MAX_PURSUERS: 2           // more than two cannot reach a fleeing column
+  MAX_PURSUERS: 2,          // more than two cannot reach a fleeing column
+  // Of current strength, per formed enemy not in a fight of its own that a
+  // broken unit runs past within a tile on its way, without ending beside
+  // it (ruled November 30, 2026: "Broken troops seem to become the fastest
+  // troops in the game and sprint past you"). The pursuit blow, as the
+  // ruling's reading has it; measured in docs/DECISIONS.md ("What was
+  // found, and how flight was slowed").
+  PASSING_FRACTION: 0.10
 }
 
 // ── Missiles ───────────────────────────────────────────
@@ -725,7 +732,7 @@ const COMMANDER = {
   DEATH_THRESHOLD: 0.25, // he can be killed only at or under this share (ruled 2026-11-23); above it he is taken
   CHANCE: 0.04,        // each tick it is struck while under the threshold
   OVERRUN: 0.3,        // the tick it is destroyed around him
-  CAUGHT: 0.06,        // a tick it is caught running (pursued), whatever its strength: since broken units run round the enemy they are seldom overrun; at 0.06 he is taken 1 battle in 21.3 (it fell to 1 in 45.5 without; "How columns, wavering under fire and flight were mended")
+  CAUGHT: 0.055,       // a tick it is caught running (pursued), whatever its strength: since broken units run round the enemy they are seldom overrun; at 0.06 he is taken 1 battle in 21.3 (it fell to 1 in 45.5 without; "How columns, wavering under fire and flight were mended"); 0.055 since November 30, 2026, when running past a formed enemy began to cost a blow: at 0.06 he was then taken 1 in 19.6, at 0.05 1 in 24.1, at 0.055 1 in 21.7 (it was 1 in 23.3 before; captive-league.js --battles 2000 --policy wait; "What was found, and how flight was slowed")
   KILLED_SHARE: 0.12   // of those who fall, killed; the rest are taken
 }
 

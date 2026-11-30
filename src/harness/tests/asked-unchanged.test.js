@@ -84,6 +84,13 @@
 // one another again, the marching in column withdrawn (ruled November 28;
 // docs/DECISIONS.md, "How sharing a tile and passing through were
 // restored"). They were 489f46c2 22 (crownhill 1), 7f9c450e 32 (crownhill 2), be804a7d 12 (ashford 1), 50d4109e 15 (ashford 2) (everyone asked) and f4b9ff0f 22 (crownhill 1), 8ae0423b 22 (crownhill 2), 5ec857e2 13 (ashford 1), 61de1d55 16 (ashford 2) (no Commander).
+//
+// Retaken when a broken unit began to pay for leaving the fight it broke
+// in, and to be cut at running past a formed enemy (ruled November 30;
+// docs/DECISIONS.md, "What was found, and how flight was slowed"). They
+// were 63511cd9 18, 147112cc 17, 7b6461aa 23, 16c062d5 34 (saved before
+// the riders: ashford 1 and 2, crownhill 1 and 2) and 314de46b 20,
+// 758c7e07 18, bcf8f64c 23, 8c2de55a 23 (no Commander on the field).
 
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
@@ -122,18 +129,18 @@ function play(extra, { commander }) {
 
 test('a battle saved before the riders rulings (marked everyoneAsked) plays back exactly as it was played, event for event', () => {
   assert.deepEqual(play({ everyoneAsked: true }, { commander: true }), {
-    'crownhill 1': '7b6461aa 23',
-    'crownhill 2': '16c062d5 34',
-    'ashford 1': '63511cd9 18',
-    'ashford 2': '147112cc 17'
+    'crownhill 1': '65440d52 22',
+    'crownhill 2': 'a39007c5 29',
+    'ashford 1': 'b7528186 16',
+    'ashford 2': 'f465ada5 17'
   })
 })
 
 test('a battle with no Commander on the field runs exactly as before the riders rulings, event for event', () => {
   assert.deepEqual(play({}, { commander: false }), {
-    'crownhill 1': 'bcf8f64c 23',
-    'crownhill 2': '8c2de55a 23',
-    'ashford 1': '314de46b 20',
-    'ashford 2': '758c7e07 18'
+    'crownhill 1': '6eb4cf11 22',
+    'crownhill 2': 'c6016831 24',
+    'ashford 1': 'f57498d1 18',
+    'ashford 2': 'e3bc1922 18'
   })
 })
