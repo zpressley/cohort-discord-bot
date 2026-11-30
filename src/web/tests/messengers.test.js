@@ -84,6 +84,14 @@ test('fog of war by rider: the tent shows a distant unit as word of it last came
     const tent = (await app.api('GET', `/api/seat/${seat}`)).body
     const text = JSON.stringify(tent)
     for (const id of unheard) assert.ok(!text.includes(`"${id}"`), `${id}: seen by his side, not yet heard of by him, is nowhere in the tent`)
+    // Nor on a card's "now" line (web/nowLine.js): it names no enemy he has
+    // not heard of, and a far unit's line is of the word last come from it.
+    const heardOf = new Set(tent.enemies.map(e => String(e.name).toLowerCase().replace(/^(?!enemy )/, 'enemy ')))
+    for (const id of unheard) {
+      const called = `enemy ${id.replace(/^blue_/, '').replace(/_/g, ' ')}`
+      if (heardOf.has(called)) continue
+      for (const u of tent.own.filter(o => o.now)) assert.ok(!u.now.toLowerCase().includes(called), `${u.name}: "${u.now}" names ${called}, not heard of`)
+    }
     for (const u of stale) {
       const shown = tent.own.find(o => o.id === u.id)
       const word = game.word.red.units[u.id]

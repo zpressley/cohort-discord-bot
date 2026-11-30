@@ -7401,3 +7401,121 @@ and they can step back through the men behind them):
 
 So the cautious Commander stays as he is. His 56% in the character league
 is no longer an open item, and nothing is to be tuned to bring it to 50%.
+
+## Rulings, November 30, 2026 (why a unit is not doing what you ordered)
+
+Zach, from a phone screenshot of a live battle (Crownhill, a pitched battle,
+Germania against the Berbers, he red, turn 5, 1 h in; the Army tab's card
+for the Warriors read "F6-NW · ford", "tribal spearmen, 88 of 100 men",
+"Order: marching to F6-NE", with an enemy counter beside them):
+
+- "Is it possible to see why my warriors are not attacking the enemy yet, it's taken 3 turns to get there"
+
+Zach, the same day, on giving orders from the map:
+
+- "If you click a unit then click an enemy it should order an attack."
+
+And, asked about several enemies on the tapped tile:
+
+- "If there are several enemies on the same tile you would have to fight them all right. 300 men in a small space can't be selectively attacked."
+
+So each of his unit cards says, under its order, what the unit is doing now
+and, when that is not what he ordered, why. A tap on one of his units, then
+on an enemy, orders an attack on it; a tile with several enemies is one
+attack on them all, with no question.
+
+### How the unit card's 'now' line was built (Claude's choices, open to change)
+
+**What was wrong in his battle.** Replayed on the same field, armies and
+order (his seed is unknown; seed 7 comes closest): enemy swordsmen arrived
+on F6-NE, the very place the Warriors were sent, and held it. A unit never
+enters a tile an enemy stands on, so the Warriors stopped in the ford beside
+it (F6-NW), the worst ground to fight on, and fought from there, while the
+card still said "marching to F6-NE".
+
+**The line.** `src/web/nowLine.js` builds one line per card, on the server,
+into the view's `own[].now`; the card shows it as "Now: ..." under
+"Orders:", which reads better at 390 px than a longer order line. A card
+with nothing to add has no `now` and looks as before. Its words are
+`NOW` in `narrator/words.js`; the officer's own news reuses the dispatch's
+lines (`HELD_BACK`, and `plainFact` for a lost thread, a quarry gone, a
+unit lost from sight, a halt). Seed 7, the Warriors' card, turn by turn:
+
+| Turn | Before | Now line (after) |
+|---|---|---|
+| 2 | Orders: marching to F6-NE | Enemy swordsmen 1 hold F6-NE, where you sent them |
+| 3 (at the ford) | Orders: marching to F6-NE | Enemy blue men, enemy slingers and enemy swordsmen 1 hold F6-NE, where you sent them. Slow going in the ford |
+| 4 (fighting) | Orders: marching to F6-NE | Enemy riders, enemy slingers and enemy swordsmen 1 hold F6-NE, where you sent them; your Warriors fight enemy blue men and enemy slingers in the ford |
+
+When everyone holding the place is among those it fights: "Enemy swordsmen
+1 hold F6-NE: your Warriors fight them from the ford".
+
+**Which cases, and from what.** Each is read from what the engine already
+keeps; nothing new was added to the engine, and no battle runs differently.
+
+- *In a fight*, with whom: the fights going on now
+  (`battle.previousEngagementKeys`); everyone it fights is named, a stack
+  included. The ground is named only where it matters (ford, woods, marsh,
+  river, high ground, bridge).
+- *Sent to a place an enemy holds*: the order's target square, and the
+  enemies his side sees there (or saw there as of his word of the unit).
+  "Holds" is by the quarter-square his orders name, not the exact tile (the
+  other reading): that is how he gave the order and how the dispatch says
+  "arrived ... and hold it".
+- *In the way*: the `move` event's `blockedBy`, and the `halted` event when
+  a carried-over order is given up.
+- *Under fire*, from whom: `volley` events this tick, when not in a fight.
+- *Slow going*: on the march, short of the place, on ground that costs more
+  than open field for that unit (`MOVEMENT_COSTS` through the perks'
+  `moveCost`: a ford, woods, marsh or hill); and "slowed by packed ranks"
+  when its crowding tier costs movement.
+- *Held back* (rallied with no heart): the `heldBack` event.
+- *Lost the thread, quarry gone, lost the unit it kept by, halted*: told
+  once, in the stretch of battle since his last orders (the last of
+  `game.history`), in the dispatch's words.
+- *Order not reached yet*: already on the card ("On the road: ...", from
+  the riders); not said twice.
+- *Kept only part of the order*: the engine keeps no fact for it beyond
+  `lostThread`, which is told; nothing more was invented.
+
+**Fog of war.** With no Commander on the field the line is of the last tick
+run. With one, it is of the tick his last word of that unit left it
+(`word.units[id].heard`): the fights are then read from that tick's
+`contact`/`exchange` events, never from the engine's state now. An enemy is
+named only if it is among those his side knows (sight, or word of it);
+otherwise "an enemy you cannot see". Tests: `src/web/tests/now-line.test.js`
+(the rules, and a whole battle in which no line names an unseen enemy) and
+the rider test in `messengers.test.js` (no line names an enemy he has not
+heard of).
+
+**Guesses.** That the place is "held" when an enemy stands anywhere in the
+quarter-square (above). That "slow going" is said only while the unit is
+marching and short of its place; the other reading, saying it whenever the
+unit stands on slow ground, would put it on every unit holding a wood. That
+one-off news (a lost thread) stays on the card until he next gives orders,
+not only for the tick it happened.
+
+### How tapping an enemy was built (Claude's choices, open to change)
+
+With one of his units picked, a tap (or a drag) on a tile where an enemy in
+sight or last seen stands adds "<Unit> attack <enemy>" to the orders, in the
+words the reader already reads ("Warriors attack enemy blue men";
+`interpreter/grammar.js`, an attack on a named enemy). A tap on empty
+ground still marches there; with no unit picked a tap on an enemy names the
+place, as before. Only enemies the server sent can be tapped
+(`map.js`, `enemyAt`): nothing new comes from the server.
+
+**A stack is fought together.** A tap on a tile with several enemies adds
+one order, with no "Which one?" (that stays for a stack of his own units).
+The engine fights his way already: `detectEngagements` pairs a unit with
+every enemy within a tile, and the resolver shares its effort among them.
+The order names one: the first in sight, in the order the Army tab lists
+the enemy (the other reading, the strongest, would need a number his side
+is only told roughly). The hint says it is all of them: "Added to your
+orders: Warriors attack enemy slingers, and enemy swordsmen 1 who stand
+with them", and the read-back adds a note to any attack on one of a stack,
+typed or tapped: "Enemy swordsmen 1 stand with enemy slingers: Warriors
+will fight them all" (`ATTACK_STACK` in `words.js`). If the named one later
+leaves the stack, the attackers follow the named one: the order is an
+attack on that unit, not on the tile. A name two enemies share ("enemy
+troops") is told apart by its square ("attack enemy troops at F6-NE").
