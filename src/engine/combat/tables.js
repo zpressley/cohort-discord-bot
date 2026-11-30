@@ -653,13 +653,13 @@ const HEART = {
 //   RATIO 2, MIN_KILLED 3: the starting line asked for ("twice the men,
 //     with a small floor so 2 against 1 does not count"). A unit broke in
 //     5.7% of the ten minutes it won two to one before (1.3% fresh, 14.5%
-//     worn, 53% rallied at breaking point), in 3 of 107,000 after (8,800
+//     worn, 53% rallied at breaking point), in 8 of 106,000 after (8,800
 //     battles). RATIO 3 left 3.0% of them breaking, and the armies' spread
 //     the same (faction-league, 6 seeds: 48 pairings worse than 75/25
 //     against 51).
 //   HEART 1, at breaking point only: of the units rallied at breaking
-//     point that won ten minutes two to one, 47% ended them above the rout
-//     line (29% at 0.5; 0 with no heart back). Given to every unit winning
+//     point that won ten minutes two to one, half (47 to 50%) ended them
+//     above the rout line (29% at 0.5; 0 with no heart back). Given to every unit winning
 //     (not only those at breaking point), 0.5 tipped the armies: Sparta 49%
 //     -> 70%, Han 45% -> 33%, 62 pairings worse than 75/25 (40 before, 51
 //     with the rule alone), the bought veterans 34% -> 48%. At breaking

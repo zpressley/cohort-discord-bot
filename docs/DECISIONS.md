@@ -8240,3 +8240,203 @@ the others).
 (the order is dropped as `quarryGone`, a choice of its own); horse
 pressing the enemy now rides down a runner in its way, but no one goes
 after one on purpose. Greywater's pitched battle at 44.8% for the west.
+
+## Rulings, November 30, 2026 (men who are winning do not break)
+
+Zach, on a dispatch from a live battle (turn 17, 4 h 10 min of battle): "Axemen: threw their throwing axes at enemy slingers, felling 3 men; fought enemy slingers in open ground 75 m south-east of the woods (E6-SW); lost 5 men and killed 17, then BROKE and fled from enemy slingers, losing 5 more in flight":
+
+- "Seems off to have killed 3x the men but broke for some reason"
+
+### What was found, and how winning a fight was made to count (Claude's choices, open to change)
+
+Measured against main at 0e44337 (with the flight change of the same day)
+and the merged build, on the same seeds. The harness is new:
+`src/harness/heart-league.js`, the fairness battles of November 28 (two
+computer armies of one faction, every field and kind, the west called red
+in half and blue in half: 800 a field and kind), reading for each unit and
+each ten minutes the men it felled and lost (in fights, by missiles and by
+thrown weapons), whether it was driven back, whether it broke, and its
+state as the ten minutes began: fresh, worn (its wind at 60% or under:
+"tiring" or "spent") or rallied at breaking point (rallied, and its heart
+still at or under the rout line).
+
+**What was found.** Heart only ever fell in a fight. `damage.js` takes it
+for the unit's own losses (`MORALE.CASUALTY_COEF` 5.5 for each hundredth of
+its mustered men), for being shoved, for chaos and for exhaustion (up to
+`MORALE.EXHAUSTION_COEF` 66 when spent), all divided by its resistance;
+nothing gave any back for what it did to the enemy, and heart rose only
+when an enemy broke near it (`HEART`, +8). His case, worked through
+(`combat/damage.js` on Germania's axemen, tribal warriors, resistance 2.14,
+his 5 men lost): casualties 12.9, chaos 0.7 and, worn to a fifth of their
+wind four hours in, exhaustion 10.3: 23.8 heart in ten minutes, whatever
+they did to the slingers. A unit at 48 or under breaks on it. Fresh, the
+same fight costs 13.6, and they hold. So it was weariness, not the fight.
+Through the resolver (axemen at 85 men against slingers at 70 also fought by
+another unit): killing 15 for 2.8 lost, worn axemen at heart 40 or 30 broke
+in 200 of 200 seeds, and rallied at heart 20 in 200 of 200. Now none do:
+the worn end the ten minutes at 25, the rallied at 35.8 on average.
+
+How often, before (8,800 battles, main):
+
+| state as the ten minutes began | breaks | of them, having killed twice the men lost (3 at least, not driven back) | three times | ten minutes won two to one | broke in them |
+|---|---|---|---|---|---|
+| fresh | 58,877 | 1,030 (1.7%) | 318 (0.5%) | 79,241 | 1.3% |
+| worn | 29,392 | 3,693 (12.6%) | 2,219 (7.5%) | 25,460 | 14.5% |
+| rallied at breaking point | 11,195 | 1,346 (12.0%) | 945 (8.4%) | 2,522 | 53.4% |
+| all | 99,464 | 6,069 (6.1%) | 3,482 (3.5%) | 107,223 | 5.7% |
+
+One break in sixteen came in ten minutes the unit had won two to one; a
+worn unit that won its ten minutes broke one time in seven, a rallied one
+more than half the time.
+
+**Built: both ways, the first for every unit, the second only for men at
+breaking point.**
+- *A. No rout in ten minutes clearly won* (`combat/resolve.js`, `winning`,
+  `holdIfWinning`; `tables.WINNING`). A unit that in these ten minutes has
+  felled at least twice the men it lost (`RATIO` 2), at least three of them
+  (`MIN_KILLED`), and was not driven back (no shove against it at
+  `PUSH.SHOVE_THRESHOLD`) does not break in them, and its heart does not
+  fall below the rout line, or below where it began if that was lower. The
+  count is over all its fights, volleys and thrown weapons so far in the
+  ten minutes (`resolver.volley` is told who loosed it; `battle.js` passes
+  the shooter and thrower: the only change there, with the reason on the
+  three rout events). A volley that would break a unit that has been
+  winning its ten minutes does not.
+- *B. Winning gives heart back, to men at breaking point.* A unit that came
+  into the ten minutes with its heart at or under the rout line, and is
+  winning them, takes `HEART` 1 for each hundredth of the enemy unit's men
+  it fells, never above the heart it came to the field with. So "rallied at
+  breaking point" units that win their fight climb out: half of them (773
+  of 1,550 ten minutes won two to one) end those ten minutes above the rout
+  line, where none did.
+- *Why both, and why B so narrow* (each measured):
+  - B alone, for every unit and every man felled (1 a hundredth, no rule A):
+    2.4% of the ten minutes won two to one still ended in a break (49% for
+    the rallied), battles ran a fifth longer (Crownhill pitched 170 -> 190
+    minutes median), men lost a battle rose a sixth, and the west won 32%
+    of Ashford's bridge battles (4,400 battles, before the flight change).
+    Rejected.
+  - A alone does the ruling: 0.0% (4 in 52,769 ten minutes won, before the
+    flight change). But a
+    rallied unit that wins stays at breaking point (none climbed out), and
+    "a success near them puts heart back in them" should count its own.
+  - A with B for every unit winning (not only at breaking point) tipped the
+    armies, B being the larger part of it (faction league, 6 seeds, both
+    Commanders on the field): Sparta 49% -> 70%, Han 45% -> 33%, Mongolia
+    56% -> 37%, pairings worse than 75/25 40 -> 62; the bought veterans 34%
+    -> 48% (52% at 1; bought-league, Crownhill and Ashford, 1 seed). B at breaking point only leaves the armies as A alone
+    leaves them (below).
+  - `RATIO` 3: 3.0% of the ten minutes won two to one still broke, and the
+    armies came out the same (48 pairings worse than 75/25 against 51).
+    Kept at 2, the line asked for. `HEART` 0.5: 29% of the rallied
+    winners climbed out, against 47 to 50% at 1, with the armies the same.
+- Both units in one fight cannot both be winning, so one can always break;
+  when both are under the line, the tie rules (`breakingLoser`) choose
+  among those not winning, as before. Tested: "two units in one fight
+  cannot both be winning: when both are at breaking point, one of them
+  still breaks". Every battle of the soak and of every league ended.
+
+**Why a unit broke.** The rout event carries `why` (a field, not a new
+event): `breakingPoint` when it came into the ten minutes rallied and at
+breaking point, else the largest part of the heart it lost in them:
+`casualties`, `flank` (its losses while fighting more than one enemy, the
+game's flanking), `shot` (by missiles, when it has none of its own),
+`driven`, `worn`, `crowded`, `surprise`, `chaos`. `words.js`, `BROKE_WHY`:
+"already at breaking point", "after heavy losses", "taken in the flank",
+"shot down with no way to hit back", "driven back", "worn out", "packed
+too close to fight", "caught by surprise", "in the confusion of the
+fight". His own unit: "Axemen: ...; lost 5 men and killed 17, then BROKE,
+worn out, and fled from enemy slingers, losing 5 more in flight". An enemy
+unit: only what could be seen (losses, flank, shot, driven back,
+surprise), as "broke enemy slingers (driven back)"; how worn or shaken
+enemy men are is taken off the event before his side is told
+(`visibleEvents`, `publicEvents`), so neither the plain account nor the AI
+dispatch, which is built on it, has it. The hotseat prints the reason too.
+In the 8,800 battles after: taken in the flank 52,064, heavy losses
+23,419, already at breaking point 10,599, shot down 5,265, worn out 4,619,
+packed too close 72, surprise 62, driven back 1 (the shove's heart is
+small beside the losses that come with it).
+
+*Guessed*:
+- "Counted over all its fights that tick" is counted as the ten minutes
+  go: a unit in two fights is judged, at each, on what it has done so far
+  in the ten minutes, not on fights still to come. The other reading waits
+  for the whole ten minutes before any unit breaks, which reorders every
+  fight.
+- "Never above its starting heart" is read as the heart it came to the
+  field with. The other reading (where it began the ten minutes) would
+  never let a rallied unit climb out by winning.
+- "Driven back" is a shove strong enough to move it (`SHOVE_THRESHOLD`),
+  not any shove lost.
+- "Taken in the flank" for a unit that broke fighting more than one enemy,
+  the engine's flanking (`FLANKING`); the units have no facing, so it
+  cannot tell a flank from a second front.
+
+**This changed combat: before and after** (main 0e44337, then the merged
+build, the same seeds):
+- *Breaks in ten minutes won two to one*: 5.7% -> 0.0% (8 in 106,433; the
+  league's count is over the whole ten minutes, the rule's as they go: a
+  unit that won its last fight after breaking in its first).
+- *`npm run balance`*: unchanged, every line, the last table included.
+  (Asked to expect a change: in a duel the winner never breaks in the two
+  to eight rounds it takes. With heart back for every unit winning it did
+  move one line, heavy infantry against cavalry 2% -> 5% at 0.5 and 18% at
+  1, the order of who beats whom unchanged.)
+- *Fairness* (`flight-league.js`, 800 a field and kind; west's share,
+  before -> after): Crownhill pitched 46.1 -> 46.4, the fords 47.6 -> 48.1;
+  Ashford pitched 44.8 -> 46.4, the bridge 48.7 -> 50.2; Thornwood pitched
+  49.5 -> 48.6, the knoll 47.9 -> 44.3; Raven Ridge pitched 48.2 -> 48.8,
+  the gap 47.6 -> 48.4; Greywater pitched 44.7 -> 45.4, Elderby 48.9 ->
+  49.0, camps 45.8 -> 45.6. The knoll measured again with 2,400 battles:
+  49.5% before, 46.6% after. Inside 45 to 55% everywhere at that count; the
+  knoll moved three points toward the east (who holds it first decides most
+  of those battles). Ashford's and Greywater's pitched battles, under 45%
+  on main, are inside.
+- *Battle length*, median (mean) minutes: Crownhill 170 (184) -> 160
+  (176), fords 220 (279) -> 220 (262); Ashford 150 (172) -> 140 (165),
+  bridge 130 (145) -> 130 (145); Thornwood 150 (175) -> 150 (168), knoll 120
+  (129) -> 120 (132); Raven Ridge 210 (220) -> 200 (212), gap 120 (140) ->
+  120 (139); Greywater 170 (211) -> 170 (205), Elderby 180 (220) -> 180
+  (215), camps 380 (456) -> 390 (455).
+- *Breaks and rallies a battle*, all 8,800: 11.30 -> 10.92 breaks, 8.26 ->
+  7.95 rallies. *Men lost a battle*: within 1 to 2% on every field (e.g.
+  Crownhill 314 -> 309, Greywater camps 892 -> 898).
+- *Battles that come to nothing* (`no-fight.js`, 570): nothing 0 -> 0,
+  night 6 -> 3, two quiet hours 3 -> 2.
+- *The Commander taken* (`captive-league.js --battles 2000 --policy
+  wait`): 1 in 21.7 -> 1 in 23.5, in the ruled band; `COMMANDER.CAUGHT`
+  left at 0.055.
+- *Characters* (`character-league.js --rounds 4`): steady 49 -> 48%, bold
+  48 -> 49%, cautious 54 -> 53%.
+- *The armies by faction* (`faction-league.js --seeds 6 --maps
+  crownhill,ashford`, 4,560 battles): pairings worse than 75/25 40 -> 51;
+  the spread of the factions' shares (standard deviation) 8.9 -> 9.6
+  points. Moved most: Sparta 49 -> 60%, Bactria 43 -> 47%, Tibet 49 ->
+  52%; Han 45 -> 35%, Mongolia 56 -> 47%. Men who hold a line and win
+  their fights (hoplites) keep holding it where weariness broke them;
+  armies that win by shooting and wearing the enemy down lose some of that.
+  This is the rule itself (A alone measured the same); it is a cost, and
+  left for Zach.
+- *By quality* (`bought-league.js`, 23,360 battles, a bought army against
+  each faction's own): the bought veterans 32.8 -> 40.0%, all levy spears
+  ("cheap") 17.8 -> 16.0%, all levy slingers 40.3 -> 37.0%, all horse 25.4
+  -> 28.5%, the usual armies 50.9 -> 51.0%. Better troops win more fights
+  outright, and now hold through them: veterans clearly stronger, cheap
+  troops a little weaker.
+- *The soak*: every battle ends.
+- Nothing was tuned so that a plain order wins (ruled November 28).
+
+**Fingerprints retaken** (old values in their headers):
+`asked-unchanged`, `messengers-unchanged`, `attack-named-unchanged`,
+`follow-unchanged`, and `camps.test.js`'s battles without camps. **Tests
+whose seeded battles moved**, the smallest change each (in `src/web`):
+`verdict.test.js`, his horse that broke and rallied, seed 8 -> 24; and
+`night.test.js`, the man who ran: going at the enemy in the battle for
+Thornwood's knoll, no unit of his ran off the field in seeds 1 to 6,000,
+nor against four other factions, nor in the pitched battle on three
+fields; it is now a pitched battle on Thornwood in which he holds, seed 1
+(the computer comes to him, and his men break near his own edge).
+
+**Left undone**: the army spread above, for Zach to weigh. A unit judged
+on its fights as they go, not the whole ten minutes (guessed above).
+"Taken in the flank" waits on units having facing.
