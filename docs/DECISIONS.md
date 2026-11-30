@@ -7714,3 +7714,119 @@ Measured (the probe, Germania, no AI): every line above reads as two
 orders or asks the right question; `npm test` 1236 pass; `npm run soak`
 every battle ends. Lines in the interpreter tests and the AI bench read
 the same as before, but for the questions' wording and the cases above.
+
+## Rulings, November 30, 2026 (the movement follows the ground)
+
+Zach, November 30, 2026:
+
+> "Animation needs to follow terrain."
+
+### How the movement was made to follow the ground (Claude's choices, open to change)
+
+**What moves along a way.** Every counter that moved between two views
+(`public/motion.js`, `moveBetween`): his own units, enemies in sight in
+both, enemies last seen in both, broken units running and units pushed
+back alike. The counter goes along a way over the ground from the tile his
+map showed it on to the tile it shows it on now: by the road when the road
+is the cheapest way, over a river only at a ford or a bridge, round ground
+no unit can enter. It keeps a steady speed along its way (each keyframe's
+offset is its share of the way's length), under the same ease-in-out over
+the same time as before (2 s; 2.8 s watched on the clear screen), so a
+longer way moves faster. A unit that did not move does not move; a unit
+newly sighted still fades in, one lost from sight still fades to its "last
+seen" mark; the rings and the words for losses, breaking and destruction
+are as they were. With reduced motion, nothing moves, as before. The
+verdict's replay slider already moves through `moveBetween`, and its views
+carry the same map and costs, so it follows the ground too (the replay
+shows the whole truth after the battle, so nothing is told there that the
+step's own view does not already show).
+
+**How the way is found: in the browser, from what it is shown.** `wayOver
+(map, from, to)` in `motion.js`, a pure function of the view's map and two
+tiles: A* over the map's tiles, the four steps the engine takes
+(`engine/movement/pathfinding.js`), each tile costing what the engine
+charges to enter it (`engine/map/terrain.js`, `MOVEMENT_COSTS`: plains 1,
+road 0.5, hill 1.5, woods 2, marsh 3, ford 1.5, bridge 0.5, river not at
+all). Units of either side are never gone round, only the ground, so two
+units going from the same tile to the same tile take the same way. The
+tile it is shown ending on is entered whatever it is. Then the corners of
+the steps are cut where the straight cut, sampled eight times a tile,
+stays on ground no dearer than the dearest tile of the stretch it replaces
+and at most six tiles long: a way along the road keeps to the road, a way
+over open ground is drawn straight, and no cut crosses water.
+
+**The costs have one home.** The server sends them with the map in every
+seat's view, `map.moveCosts`, keyed by the map's terrain letters, `null`
+where no unit can go (`battles.js`, `MOVE_COSTS`, built from the engine's
+`MOVEMENT_COSTS` and `IMPASSABLE`). The same for every side, nothing
+secret. Nothing is copied into the browser. With no costs in a view (an
+old tab), the straight line.
+
+**Not the true path.** The view does not carry the path a unit took, and
+nothing was added to carry it: an enemy's true path, or a far unit's when
+the Commander only has word of it by rider, is something his side has not
+seen (fog of war is held on the server). The way drawn is a way it could
+have gone between two places he knew. The other reading: send his own
+units' true paths (the engine's moves for units he saw throughout) and use
+the found way only for the enemy. Not taken: it is more for the server to
+hold and send each turn, its "saw throughout" rule is a new thing to get
+right under fog of war, and the found way is nearly always the one taken,
+since the engine marches by the same costs. If he wants his own units to
+show exactly the way they went, that is the change to make.
+
+**Bounded.** The search keeps to a box round the two ends, padded by 16
+tiles or by as far again as the ends are apart (so a river whose crossing
+is well up or down it is still found), and gives up after 5,000 tiles; its
+working room (typed arrays the size of the map) is made once per map and
+reused, and ways are kept per map and (from, to), so a stack or a replay
+finds each once. Where no way is found, or the search gives up, or either
+end is off the map, the counter goes in a straight line; nothing throws.
+
+**Stacks.** The counter of a unit sharing a tile is drawn a few pixels off
+(`map.js`, `shift`); each mover now carries its offset (`data-shift`), and
+the counter moves from its offset in the old stack to its offset in the
+new one along the way.
+
+**Measured.**
+
+- The way-finding alone, Node on this machine, Greywater (80 by 80 tiles),
+  400 random pairs a round: twenty ways in 0.3 to 2 ms once warm; a single
+  way 0.01 to 0.06 ms at the median.
+- In the page (headless Chromium, 390x844, device scale 2, touch),
+  Greywater, twenty fresh ways from 14 to 20 tiles long: at 4x slowed CPU
+  1.1 to 11.8 ms once warm (56.6 ms the first time on a cold page, while
+  the browser compiles it); at 6x 1.5 to 5.7 ms warm (37.7 ms cold). The
+  search runs before the movement starts, so it delays the start, never a
+  frame of the movement.
+- Frame times during the watched movement on Greywater, three turns of
+  "everyone advance" with 10, 17 and 18 units on the map, at 1x, 4x and
+  6x: 16.7 ms at the median and 16.7 to 16.8 ms at the 95th percentile, 60
+  frames a second, as before. The worst single frame, and the worst gap
+  between the click and the first moving frame, were the same with the
+  straight line (measured both ways in the same run): 33 to 133 ms at 6x
+  either way, the turn's new map being drawn.
+
+Tests: `src/web/tests/ways.test.js` (the costs in the view; by the ford;
+by the bridge; keeps to the road; round ground no unit can cross; the
+straight line where there is no way; the same way for the same ends;
+twenty ways on Greywater in a few milliseconds) and two browser tests in
+`src/web/browser/battle.browser.js` (a unit that crossed a river is never
+drawn over the water, only over the ford, sampled every frame, and ends
+exactly on its tile; with reduced motion nothing moves).
+
+Guesses, and the readings not taken:
+
+- "Follow terrain" read as: the way follows the ground the engine marches
+  by (roads cheap, rivers only at crossings, nothing through what cannot
+  be entered). The other reading: also slow down in woods and marsh along
+  the way (speed by ground, not steady). Not taken: the task asked for a
+  steady speed, and a counter crawling through a wood and racing down a
+  road in one 2-second movement reads oddly.
+- Four steps, as the engine walks, then cut corners, rather than an
+  eight-step search: the same costs the engine uses, and the corner-cut
+  makes it look like a march, not a staircase.
+- The test of a unit crossing a river on Crownhill draws it, the turn
+  before, on the far bank (the tab's kept picture of the turn before), as
+  "Watch the turn again" plays it, rather than waiting for a real battle
+  to bring one over in a turn: the same drawing, and a test that does not
+  turn on how a battle falls out.
