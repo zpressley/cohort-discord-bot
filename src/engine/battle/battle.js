@@ -1246,7 +1246,7 @@ function stepTurn(state, sideOrders = {}, { sameTurn = false } = {}) {
   loosed.sort((x, y) => tieBreak(state.seed, turn, 'volley', x.shooter.id) - tieBreak(state.seed, turn, 'volley', y.shooter.id))
   for (const { shooter, target, distance, felled } of loosed) {
     if (target.strength <= 0) continue
-    const hit = resolver.volley(target, felled, turn)
+    const hit = resolver.volley(target, felled, turn, shooter)
     const [applied] = applyCasualties(world, [{ unitId: target.id, killed: hit.killed }])
     volleys.push({ unitId: target.id, by: shooter.id, killed: hit.killed })
     // Men who are shot at can tell where it is coming from, though they
@@ -1261,7 +1261,7 @@ function stepTurn(state, sideOrders = {}, { sameTurn = false } = {}) {
       beaten.push(target.id)
     } else if (hit.broke && !broken.has(target.id)) {
       broken.add(target.id)
-      log.emit('rout', turn, { unitId: target.id, by: shooter.id })
+      log.emit('rout', turn, { unitId: target.id, by: shooter.id, why: hit.why })
       beaten.push(target.id)
     }
   }
@@ -1289,7 +1289,7 @@ function stepTurn(state, sideOrders = {}, { sameTurn = false } = {}) {
   for (const { thrower, target, felled } of thrown) {
     thrower.throws -= 1
     if (target.strength <= 0) continue
-    const hit = resolver.volley(target, felled, turn)
+    const hit = resolver.volley(target, felled, turn, thrower, true)
     const [applied] = applyCasualties(world, [{ unitId: target.id, killed: hit.killed }])
     log.emit('thrown', turn, { unitId: target.id, by: thrower.id, weapon: thrower.thrown, killed: hit.killed, remaining: target.strength })
     if (applied?.destroyed) {
@@ -1297,7 +1297,7 @@ function stepTurn(state, sideOrders = {}, { sameTurn = false } = {}) {
       beaten.push(target.id)
     } else if (hit.broke && !broken.has(target.id)) {
       broken.add(target.id)
-      log.emit('rout', turn, { unitId: target.id, by: thrower.id })
+      log.emit('rout', turn, { unitId: target.id, by: thrower.id, why: hit.why })
       beaten.push(target.id)
     }
   }
@@ -1326,7 +1326,7 @@ function stepTurn(state, sideOrders = {}, { sameTurn = false } = {}) {
     // ── Routs ─────────────────────────────────────
     for (const rout of combat.routed) {
       broken.add(rout.unitId)
-      log.emit('rout', turn, { unitId: rout.unitId, by: rout.by })
+      log.emit('rout', turn, { unitId: rout.unitId, by: rout.by, why: rout.why })
       applyPursuit(world, getUnit(world, rout.unitId), turn, log, broken)
     }
 

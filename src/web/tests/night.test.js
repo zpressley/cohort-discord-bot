@@ -183,8 +183,15 @@ test('the next day, men who ran come back to the standards in the night; the dea
     // and is cut at running past the enemy, November 30: of seeds 1 to 3000
     // it is the first in which a unit of his runs off the field in the day
     // and night ends the battle.)
-    const made = (await app.api('POST', '/api/battles', { opponent: 'standing', side: 'red', seed: 1382, map: 'thornwood', faction: 'rome', enemyFaction: 'carthage', turnLimit: 10, kind: 'ground' })).body
-    const game = await untilNight(app, store, made.seats, 'everyone advance on the enemy')
+    // (A pitched battle in which he holds where he stands, seed 1, not the
+    // battle for ground going at the enemy, seed 1382, since men who are
+    // winning do not break, November 30: going at the enemy, no unit of his
+    // ran off the field in seeds 1 to 6000 of that battle, nor in 1 to 400
+    // against Han, the Celts, Germania or Persia, nor in the pitched battle
+    // (Ashford 1 to 400, Raven Ridge and Thornwood 1 to 300). Holding, the
+    // computer comes to him, and his men break near his own edge.)
+    const made = (await app.api('POST', '/api/battles', { opponent: 'standing', side: 'red', seed: 1, map: 'thornwood', faction: 'rome', enemyFaction: 'carthage', turnLimit: 10, kind: 'pitched' })).body
+    const game = await untilNight(app, store, made.seats)
     assert.equal(game.outcome.reason, 'night fell')
     const ran = game.battle.fledUnits.filter(u => u.side === 'red' && u.strength > 0)
     assert.ok(ran.length > 0, 'a unit of yours ran in the day')

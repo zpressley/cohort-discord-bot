@@ -91,6 +91,10 @@
 // were 63511cd9 18, 147112cc 17, 7b6461aa 23, 16c062d5 34 (saved before
 // the riders: ashford 1 and 2, crownhill 1 and 2) and 314de46b 20,
 // 758c7e07 18, bcf8f64c 23, 8c2de55a 23 (no Commander on the field).
+//
+// Retaken when men who are winning stopped breaking, and winning a fight
+// gave heart back (ruled November 30; docs/DECISIONS.md, "What was found,
+// and how winning a fight was made to count"). They were 65440d52 22 (crownhill 1), a39007c5 29 (crownhill 2), b7528186 16 (ashford 1), f465ada5 17 (ashford 2) (everyone asked) and 6eb4cf11 22 (crownhill 1), c6016831 24 (crownhill 2), f57498d1 18 (ashford 1), e3bc1922 18 (ashford 2) (no Commander).
 
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
@@ -129,18 +133,18 @@ function play(extra, { commander }) {
 
 test('a battle saved before the riders rulings (marked everyoneAsked) plays back exactly as it was played, event for event', () => {
   assert.deepEqual(play({ everyoneAsked: true }, { commander: true }), {
-    'crownhill 1': '65440d52 22',
-    'crownhill 2': 'a39007c5 29',
-    'ashford 1': 'b7528186 16',
-    'ashford 2': 'f465ada5 17'
+    'crownhill 1': '9c95a22a 22',
+    'crownhill 2': '81e2483f 30',
+    'ashford 1': '18541feb 15',
+    'ashford 2': '6c217189 17'
   })
 })
 
 test('a battle with no Commander on the field runs exactly as before the riders rulings, event for event', () => {
   assert.deepEqual(play({}, { commander: false }), {
-    'crownhill 1': '6eb4cf11 22',
-    'crownhill 2': 'c6016831 24',
-    'ashford 1': 'f57498d1 18',
-    'ashford 2': 'e3bc1922 18'
+    'crownhill 1': '6562b255 22',
+    'crownhill 2': '76e55c37 24',
+    'ashford 1': 'fa2c6cff 19',
+    'ashford 2': '3180d7e0 18'
   })
 })

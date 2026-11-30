@@ -29,6 +29,7 @@ const P = require('./perks')
 const { getUnit } = require('../world')
 const { samePosition } = require('../map/labels')
 const { crowdingByUnit } = require('../movement/occupancy')
+const { missileRange } = require('./ranged')
 
 /**
  * @param {Object} [options]
@@ -90,9 +91,25 @@ function createCombatResolver(options = {}) {
         routed: false,
         routedOnTurn: null
       }
+      // The heart it came to the field with: what taking heart from its
+      // own success never lifts it above (tables.WINNING).
+      state.startMorale = state.morale
       unitState.set(unit.id, state)
     }
     return state
+  }
+
+  // This ten minutes' fighting for a unit (ruled 2026-11-30: men who are
+  // winning do not break): the men it felled and lost, in every fight and
+  // by every missile, whether it was driven back, its heart as the ten
+  // minutes began, and the heart it lost to each cause, for the reason it
+  // broke. Begun afresh the first time the unit is touched in a tick.
+  function tickFor(state, turn) {
+    const key = turn ?? null
+    if (!state.tick || state.tick.turn !== key) {
+      state.tick = { turn: key, dealt: 0, lost: 0, driven: false, flanked: false, startMorale: state.morale, wasShaken: Boolean(state.hasRallied) && state.morale <= T.MORALE.ROUT_THRESHOLD, parts: {} }
+    }
+    return state.tick
   }
 
   function resolveCombat({ engagements, world, random, turn, tieKey = null }) {
@@ -153,6 +170,12 @@ function createCombatResolver(options = {}) {
     const crowding = crowdingByUnit(world)
     const crowdingPenalty = (unit) => crowding.get(unit.id)?.combat ?? 0
     const fighting = [...new Set(engagements.flatMap(e => [e.aId, e.bId]))].sort()
+    for (const id of fighting) {
+      const unit = getUnit(world, id)
+      if (!unit) continue
+      const tick = tickFor(stateFor(unit), turn)
+      if ((engagementCounts.get(id) ?? 1) > 1) tick.flanked = true
+    }
 
     for (let round = 0; round < roundsPerTurn; round++) {
       for (const id of fighting) {
@@ -163,6 +186,7 @@ function createCombatResolver(options = {}) {
         if (state.routed) continue
         state.morale = Math.max(0, state.morale - loss)
         state.moraleDamageTaken += loss
+        lostTo(tickFor(state, turn), 'crowded', loss)
       }
 
       // The fights of a round are taken one after another, and a unit in
@@ -208,11 +232,13 @@ function createCombatResolver(options = {}) {
           const shock = T.SURPRISE.MORALE * P.surpriseWeight(a)
           bState.morale = Math.max(0, bState.morale - shock)
           bState.moraleDamageTaken += shock
+          lostTo(tickFor(bState, turn), 'surprise', shock)
         }
         if (bSurprises && !aState.routed) {
           const shock = T.SURPRISE.MORALE * P.surpriseWeight(b)
           aState.morale = Math.max(0, aState.morale - shock)
           aState.moraleDamageTaken += shock
+          lostTo(tickFor(aState, turn), 'surprise', shock)
         }
 
         // A routed unit is out of the fight. Pursuit casualties and flight
@@ -279,12 +305,35 @@ function createCombatResolver(options = {}) {
         addCasualty(casualties, a.id, aKilled)
         addCasualty(casualties, b.id, bKilled)
 
-        // Morale falls in a fight and floors at zero. (It rises only with
-        // success nearby: hearten, below.)
+        // Morale falls in a fight and floors at zero. It rises with
+        // success nearby (hearten, below), and with the unit's own: what it
+        // does to the enemy gives some back (tables.WINNING, ruled
+        // 2026-11-30).
         aState.morale = Math.max(0, aState.morale - aMorale)
         bState.morale = Math.max(0, bState.morale - bMorale)
         aState.moraleDamageTaken += aMorale
         bState.moraleDamageTaken += bMorale
+
+        // This ten minutes' tally, for the rule that men who are winning
+        // do not break, and for the reason a unit broke.
+        const aTick = tickFor(aState, turn)
+        const bTick = tickFor(bState, turn)
+        aTick.lost += aKilled
+        aTick.dealt += bKilled
+        bTick.lost += bKilled
+        bTick.dealt += aKilled
+        const shoved = exchange.push.winner && exchange.push.differential >= T.PUSH.SHOVE_THRESHOLD
+        if (shoved && exchange.push.winner === 'b') aTick.driven = true
+        if (shoved && exchange.push.winner === 'a') bTick.driven = true
+        heartParts(aTick, exchange.a.moraleDamage, bShare, aShare, pace)
+        heartParts(bTick, exchange.b.moraleDamage, aShare, bShare, pace)
+        // (Held first, then heartened: a unit winning its fight ends the ten
+        // minutes no lower than it began, or the rout line, and steadier
+        // for what it did.)
+        holdIfWinning(aState, a)
+        holdIfWinning(bState, b)
+        takeHeartFromWinning(aState, exchange.b.detail.raw * aShare * pace * survives(b), b)
+        takeHeartFromWinning(bState, exchange.a.detail.raw * bShare * pace * survives(a), a)
 
         aState.stamina = Math.max(0, aState.stamina - exchange.a.staminaDrain * aShare * pace)
         bState.stamina = Math.max(0, bState.stamina - exchange.b.staminaDrain * bShare * pace)
@@ -312,8 +361,9 @@ function createCombatResolver(options = {}) {
         // ROUT_FLOOR_ROUND, so even a levy gets its one or two rounds.
         // (Men whose people fight on break lower: combat/perks.js, routLine.
         // MORALE.ROUT_THRESHOLD for everyone else.)
-        const aBroken = aState.morale <= P.routLine(a)
-        const bBroken = bState.morale <= P.routLine(b)
+        // (Men who are winning their ten minutes do not break: winning.)
+        const aBroken = aState.morale <= P.routLine(a) && !winning(aTick)
+        const bBroken = bState.morale <= P.routLine(b) && !winning(bTick)
         const floorPassed = turn >= T.MORALE.ROUT_FLOOR_ROUND
 
         if (floorPassed && aBroken && bBroken) {
@@ -386,18 +436,32 @@ function createCombatResolver(options = {}) {
   // it fells shake morale through the ordinary formula, and a unit already
   // near breaking breaks: no one is at its throat, but it has had enough.
   // Returns the whole men lost, the morale left, and whether it broke.
-  resolveCombat.volley = (target, felled, turn = null) => {
+  // `by`, the unit loosing it, and `close`, a weapon thrown as the two
+  // come to blows, count toward what each did this ten minutes (winning;
+  // the reason a unit broke). Without `by`, as before.
+  resolveCombat.volley = (target, felled, turn = null, by = null, close = false) => {
     const state = stateFor(target)
+    const tick = tickFor(state, turn)
     const killed = takeCasualties(state, felled * survives(target), target.strength)
     const loss = D.moraleDamage(target, { killed: felled }).total * T.MISSILES.SHOCK
     state.morale = Math.max(0, state.morale - loss)
     state.moraleDamageTaken += loss
-    const broke = !state.routed && state.morale <= P.routLine(target)
+    tick.lost += killed
+    // Shot down by men it cannot reach: only a unit with no missiles of its
+    // own, and not by a weapon thrown at close quarters.
+    lostTo(tick, close || missileRange(target) ? 'casualties' : 'shot', loss)
+    if (by) {
+      const shooter = stateFor(by)
+      tickFor(shooter, turn).dealt += killed
+      takeHeartFromWinning(shooter, felled * survives(target), target)
+    }
+    holdIfWinning(state, target)
+    const broke = !state.routed && state.morale <= P.routLine(target) && !winning(tick)
     if (broke) {
       state.routed = true
       state.routedOnTurn = turn
     }
-    return { killed, morale: state.morale, broke }
+    return { killed, morale: state.morale, broke, ...(broke ? { why: whyBroke(state) } : {}) }
   }
   // Is this unit in a state to form up again? Men standing and fatigue,
   // against a bar its experience lowers (tables.RALLY).
@@ -422,6 +486,7 @@ function createCombatResolver(options = {}) {
     const state = stateFor(unit)
     state.routed = false
     state.routedOnTurn = null
+    state.hasRallied = true
     return state.morale
   }
   // Success nearby lifts a unit's morale, never above where it began.
@@ -514,8 +579,83 @@ function moraleShare(damage, enemyShare, ownShare) {
 function rout(state, unit, victor, turn, events, routed) {
   state.routed = true
   state.routedOnTurn = turn
-  events.push({ type: 'rout', unitId: unit.id, by: victor.id })
-  if (routed) routed.push({ unitId: unit.id, by: victor.id, turn })
+  const why = whyBroke(state)
+  events.push({ type: 'rout', unitId: unit.id, by: victor.id, why })
+  if (routed) routed.push({ unitId: unit.id, by: victor.id, turn, why })
+}
+
+// ── Men who are winning do not break ───────────────────
+//
+// Ruled 2026-11-30 ("Seems off to have killed 3x the men but broke for some
+// reason"): a unit that in this ten minutes' fighting has felled at least
+// WINNING.RATIO times the men it lost, and at least WINNING.MIN_KILLED of
+// them, and was not driven back, does not break in that ten minutes,
+// however low its heart, and its heart does not fall below the rout line
+// (or below where it began, if that was lower). Counted over all its
+// fights and missiles of the tick so far: a unit in two fights is judged on
+// both, as far as they have gone. Two units in one fight cannot both be
+// winning, so one of them can always break.
+function winning(tick) {
+  if (!tick || tick.driven) return false
+  return tick.dealt >= T.WINNING.MIN_KILLED && tick.dealt >= T.WINNING.RATIO * tick.lost
+}
+
+function holdIfWinning(state, unit) {
+  const tick = state.tick
+  if (!winning(tick) || state.routed) return
+  const floor = Math.min(tick.startMorale, P.routLine(unit))
+  if (state.morale < floor) state.morale = floor
+}
+
+// What it does to the enemy gives heart back to a unit that came into
+// these ten minutes at breaking point (its heart at or under the rout
+// line: rallied, or worn down to it): WINNING.HEART for each hundredth of
+// the enemy unit's men it fells, while it is winning its ten minutes
+// (winning, above), never above the heart it came to the field with. Only
+// while winning, so that an even fight wears both sides down as it always
+// has; only at breaking point, so that a unit already steady is not made
+// stronger by it (tables.WINNING: measured, it tipped the armies).
+function takeHeartFromWinning(state, felled, enemy) {
+  if (state.routed || !(felled > 0) || !T.WINNING.HEART || !winning(state.tick)) return
+  if (!(state.tick.startMorale <= T.MORALE.ROUT_THRESHOLD)) return
+  const max = enemy.maxStrength || enemy.strength || 1
+  const gain = (felled / max) * 100 * T.WINNING.HEART
+  state.morale = Math.max(state.morale, Math.min(state.startMorale ?? T.MORALE.START, state.morale + gain))
+}
+
+// The heart a unit lost this ten minutes, by cause (as split in
+// moraleShare, below), for the reason it broke.
+function heartParts(tick, damage, enemyShare, ownShare, pace) {
+  const sum = damage.fromCasualties + damage.fromPush + damage.fromChaos + damage.fromExhaustion
+  if (!(sum > 0)) return
+  const resisted = (damage.total / sum) * pace
+  lostTo(tick, tick.flanked ? 'flank' : 'casualties', damage.fromCasualties * enemyShare * resisted)
+  lostTo(tick, 'driven', damage.fromPush * enemyShare * resisted)
+  lostTo(tick, 'chaos', damage.fromChaos * ownShare * resisted)
+  lostTo(tick, 'worn', damage.fromExhaustion * ownShare * resisted)
+}
+
+function lostTo(tick, cause, amount) {
+  if (!(amount > 0)) return
+  tick.parts[cause] = (tick.parts[cause] ?? 0) + amount
+}
+
+// Why a unit broke, from the engine's own numbers, as a code the narrator
+// words (narrator/words.js, BROKE_WHY): already at breaking point (rallied
+// and not yet taken heart, as the ten minutes began), else the largest part
+// of the heart it lost in them: 'casualties' (heavy losses), 'flank' (its
+// losses while fighting more than one enemy), 'shot' (by missiles it had
+// none to answer), 'driven' (driven back), 'worn' (exhaustion), 'crowded',
+// 'surprise', 'chaos' (the confusion of the fight).
+function whyBroke(state) {
+  const tick = state.tick
+  if (!tick) return 'casualties'
+  if (tick.wasShaken) return 'breakingPoint'
+  let best = null
+  for (const [cause, amount] of Object.entries(tick.parts).sort(([x], [y]) => x.localeCompare(y))) {
+    if (!best || amount > tick.parts[best]) best = cause
+  }
+  return best ?? 'casualties'
 }
 
 // Turn an unrounded casualty figure into whole men, carrying the fraction

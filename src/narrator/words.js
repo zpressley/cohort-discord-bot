@@ -974,3 +974,30 @@ const ATTACK_STACK = {
   note: (unit, enemy, others) => `${both(others)} stand with ${enemy}: ${unit} will fight them all`
 }
 module.exports.ATTACK_STACK = ATTACK_STACK
+
+// Why a unit broke (ruled 2026-11-30: men who are winning do not break, and
+// the dispatch says why one did). The engine puts a code on the rout event
+// (combat/resolve.js, whyBroke): the largest part of the heart it lost in
+// those ten minutes, or that it was at breaking point already. Its own side
+// is told the reason; of an enemy unit, only what could be seen (`seen`):
+// its losses, being driven back, taken in the flank, shot down, caught by
+// surprise. How worn or shaken enemy men are inside, no one can see.
+const BROKE_WHY = {
+  said: {
+    breakingPoint: 'already at breaking point',
+    worn: 'worn out',
+    casualties: 'after heavy losses',
+    flank: 'taken in the flank',
+    shot: 'shot down with no way to hit back',
+    driven: 'driven back',
+    crowded: 'packed too close to fight',
+    surprise: 'caught by surprise',
+    chaos: 'in the confusion of the fight'
+  },
+  seen: ['casualties', 'flank', 'shot', 'driven', 'surprise'],
+  // "then BROKE, worn out, and fled from enemy slingers"
+  own: (why) => (BROKE_WHY.said[why] ? `, ${BROKE_WHY.said[why]},` : ''),
+  // "broke enemy slingers (driven back)": one enemy broken, a reason seen
+  enemy: (why) => (BROKE_WHY.seen.includes(why) ? ` (${BROKE_WHY.said[why]})` : '')
+}
+module.exports.BROKE_WHY = BROKE_WHY

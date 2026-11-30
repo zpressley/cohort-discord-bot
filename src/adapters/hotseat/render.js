@@ -18,7 +18,7 @@ const where = (position) => gridLabel(position, { quarter: true })
 const { sideView } = require('../../engine/orchestrator')
 const { describeCombatEvent } = require('../../narrator/eventText')
 const { visibleEvents, publicEvents, maskNames } = require('../../narrator/turnNarrator')
-const { NIGHT, KIT } = require('../../narrator/words')
+const { NIGHT, KIT, BROKE_WHY } = require('../../narrator/words')
 
 const TERRAIN_GLYPHS = {
   plains: '.', road: '=', hill: '^', forest: 'F',
@@ -214,7 +214,7 @@ function wordEvent(event) {
       return `${event.by} drives ${event.unitId} back to ${where(event.to)}` +
         (event.lostHighGround ? ' — off the high ground!' : '')
     case 'crush': return `${event.unitId} has nowhere to give — crushed against ${event.reason}`
-    case 'rout': return `${event.unitId} BREAKS and runs from ${event.by}`
+    case 'rout': return `${event.unitId} BREAKS${BROKE_WHY.own(event.why)} and runs from ${event.by}`
     case 'pursuit':
       return `${event.by} cuts down ${event.killed} of the fleeing ${event.unitId}` +
         (event.trapped ? ' — they are cornered' : event.passing ? ' as they run past' : '')
