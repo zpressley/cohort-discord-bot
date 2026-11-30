@@ -122,17 +122,30 @@ loses its Commander:
   the three fords, two of them to hold (`hold`); Thornwood's Thorn Knoll is
   the king of the hill, and its muster line says so.
 The kind is saved in the battle's spec (`kind`), so a saved battle
-replays; the tent says it under the top bar, the list of your battles and
-the verdict name it. Against the computer you choose its faction or let
+replays; the tent names it in a word in the top bar, the list of your
+battles and the verdict name it. Against the computer you choose its faction or let
 the lot choose (your own among them); against a friend you do not: his
 Commander brings his own army.
 
-In a battle for ground the tent marks the ground on the map and says under
-the top bar who holds it (with several pieces, one line: who holds which,
-how many must be held, and the time left to the side on the clock), the
-first dispatch tells it, and the verdict says so when holding it alone for
-an hour decided the battle. In a pitched battle that line says how it is
-won. The first turn's examples fit the kind: "everyone take the fords" on
+In a battle for ground the tent marks the ground on the map and says who
+holds it (with several pieces, one line: who holds which, how many must be
+held, and the time left to the side on the clock), the first dispatch tells
+it, and the verdict says so when holding it alone for an hour decided the
+battle. In a pitched battle that line says how it is won.
+
+## The top bar (ruled 2026-11-30)
+
+On a phone the tent's bar is one row, 48 px: Menu, then the turn and the
+time of battle ("Turn 3 of 12 · 1 h 20 min") with the kind of battle in a
+word under it ("Pitched battle"; "night in 40 min" after it once night is
+an hour off), then where the battle stands ("Your orders"). A tap on the
+middle opens the rest over the map: the battle's name, your side and the
+full time, the kind of battle and how it is won (the first dispatch's
+words), and who holds the ground; any tap closes it. A desktop keeps the
+fuller bar, with the same tap. Under the bar, only what must not be
+missed, while it is so: a side on the clock to win by the ground ("The
+enemy has held the Old Mill Bridge long: unless you take it from him
+within 1 h, the field is his."), or an army holding out by its camp. The first turn's examples fit the kind: "everyone take the fords" on
 Crownhill's fords, the ground's name on a field with one, none in a
 pitched battle.
 
@@ -175,7 +188,18 @@ short ring pulses where your men, or an enemy unit you saw in both, lost
 men; the labels, the orders' arrows and the camps come back at the end. A
 tap finishes it at once (and does nothing else); panning and zooming do
 not stop it. With reduced motion asked for in the browser, the map changes
-at once, as before. The verdict's replay slider moves the same way between
+at once, as before.
+
+When his own orders bring the new turn (or his Wait, when held), or it
+comes in while he waited on the other player with no orders open, he
+watches it with the map alone on the screen (ruled 2026-11-30): the bar,
+the tabs and the map's buttons step aside, the map fills a phone's screen,
+the movement plays over 2.8 s, and then everything comes back as it was,
+on the Dispatches tab. A tap brings it back at once. "Watch the turn again"
+at the head of the Dispatches tab plays the last movement again the same
+way, from the view the browser had before this one (kept for the tab's
+life in `sessionStorage`; with none, no button). With reduced motion,
+nothing is hidden and there is no button. The verdict's replay slider moves the same way between
 its steps. It is drawing only, and only between two views your side was
 given: nothing more is asked of the server.
 

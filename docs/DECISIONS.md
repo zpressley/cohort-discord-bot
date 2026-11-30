@@ -7401,3 +7401,105 @@ and they can step back through the men behind them):
 
 So the cautious Commander stays as he is. His 56% in the character league
 is no longer an open item, and nothing is to be tuned to bring it to 50%.
+
+## Rulings, November 30, 2026 (the battle screen on a phone)
+
+Zach, after playing on his phone:
+
+1. "No need to constantly have the game type taking up screen space especially on a phone. Just have it say the game type somewhere."
+2. "On a phone shrink the top bar, say more with less, but I like the buttons there"
+3. "Can we have an option to replay the movement. When you click give orders it should switch the the map and clear out everything so you just see the movement. Then the hud returns"
+
+### How the smaller bar, the kind of battle and watching the movement were built (Claude's choices, open to change)
+
+All in the browser app (`src/web/public/app.js`, `app.css`), with three
+small fields added to the seat's view in `src/web/battles.js` (below).
+
+**The kind of battle.** The paragraph under the bar is gone as a standing
+line. The kind is said in a word or two in the bar ("Pitched battle",
+"Battle for ground", "Battle of camps": `KINDS[kind].name` from
+`words.js`, sent as `battle.kindName`, its first letter made a capital),
+dotted-underlined. A tap on the middle of the bar opens a small sheet over
+the map: the battle's name, your side, the turn and the full time, the
+kind's title, how it is won, and the line that stood under the bar (who
+holds which ground; in a battle of camps, where the camps are). Any tap, or
+Escape, closes it. "How it is won" is the first dispatch's words
+(`kindSaid` in the view: for ground, `GROUND.toFightFor` and its rule; a
+pitched battle, `KINDS.pitched.tent`; camps, `KINDS.camps.said`); nothing
+new was worded. I guessed the sheet over a chip in the map's corner: the
+map's corners already carry "Your army", "You" and the tools.
+
+**What stays live under the bar.** I looked at what the old line carried
+that a Commander must not miss: in a battle for ground, a side on the clock
+to win by holding it (the battle ends when that runs out), and in a battle
+of camps, an army broken and holding out by its camp. Only that is kept in
+view, only while it is so (`groundClock` in the view), in the dispatch's
+own words: "The enemy has held the Old Mill Bridge long: unless you take it
+from him within 1 h, the field is his." (`GROUND.close`, `GROUND.held.close`,
+`GROUND.some.close`, `CAMP.holdsOut`). Who holds a piece of ground with no
+clock running is not kept: the map already labels it ("held by the enemy").
+The other reading: keep the whole who-holds-which line whenever anyone holds
+anything. It is two to three lines on a phone, which is what was asked away.
+
+**The top bar on a phone** (under 900 px, the width where the tent's panel
+goes under the map): one row, 48 px. Menu (44 px), the middle (a 44 px
+button), and where the battle stands ("Your orders", unchanged). The middle
+says the turn and the time of battle on one line ("Turn 3 of 12 · 1 h 20
+min"; on the first turn only "Turn 1"; in a battle of camps "Day 2 · turn
+5 · ..."), and the kind under it, with "night in 40 min" after it once
+night is an hour off or less (`NIGHT_NEAR`, a guess: about one or two
+turns). The battle's name, your side and the full clock moved into the
+sheet. A desktop keeps the fuller bar as it was (name; side, turn, time,
+night), with the kind after it and the same tap. The map's own buttons are
+untouched.
+
+**Watching the movement.** When the movement starts (`renderMap` with
+`state.watch` set), `#app` gets the class `watching`: the bar, the line
+under it, the panel (tabs and all), the map's buttons, its hint and its
+ground marks are hidden, the page goes to the top and, on a phone, the map
+fills the screen (100dvh); what was in the middle of the map's window stays
+there. It plays for 2.8 s (`WATCH_MS`, the usual 2 s a little longer, since
+it is the only thing on the screen), then a 0.3 s pause on where the units
+ended, then everything returns as it was, the page scrolled back to where
+it was, on the Dispatches tab as before. A tap (or Escape) finishes the
+movement and brings everything back at once. The "broke"/"destroyed" marks
+finish fading after the screen returns.
+
+When it is watched, and when not (3b): watched when his own "Send the
+orders" brings a new turn back, when his "Wait, and let them fight" (or an
+offer) does while he is held, and when a new turn comes in while he waited
+on the other player with his orders sent and no orders box open. Not
+watched when he has "Change your orders" open or any box focused while he
+waits, when he answers an offer at the table (he may be writing orders), on
+the call to a next day, and on the verdict's replay slider (as it was).
+With reduced motion asked for, nothing moves and nothing is hidden, and
+there is no "Watch the turn again".
+
+**Watch the turn again.** A quiet button at the head of the Dispatches tab,
+"Watch the turn again" (inline in `app.js`, as the app's other button words
+are). It replays the last movement the same way: the map as it was is drawn,
+then moves to now, with the screen cleared. The browser keeps the view it
+had before this one (its units, enemies as it knew them, the fallen, the
+ground and the camps; not the map) in memory and in `sessionStorage`
+(`cohort.lastTurn.<link>`, with try/catch), marked with the turn it led to:
+a reload in the same tab keeps it; a new tab, or a turn it did not see
+arrive, has none and shows no button. Nothing is asked of the server and
+nothing the side was not shown is kept. The other reading: a server route
+for any earlier turn; not wanted ("cheap and good enough").
+
+**Measured.** The watched movement on Greywater (2 km) at 390x844, device
+scale 2, touch, Chromium's CPU slowed 4x and 6x, three turns each with 11 to
+19 units on the map (7 of his, 4 to 12 of the enemy's): 60 frames a second
+(the frame gap 16.7 ms at the median, 16.8 ms at the 95th percentile and
+worst) at 1x, 4x and 6x. (Headless Chromium; the frames counted are the
+page's, by requestAnimationFrame.)
+
+**The view** (`battles.js`): `battle.kindName`, `kindSaid` and
+`groundClock`, all from what every side already knows (the kind, the rule,
+and who holds the ground and since when, which `groundLine` already told).
+Tests: `src/web/tests/battle-kinds.test.js`, "the tent names the kind of
+battle in a word...", and five new browser tests in
+`src/web/browser/battle.browser.js` (the bar; only the map while it moves;
+watch again; reduced motion; a turn come in while waiting). The movement
+tests now wait for the dispatch to be in the page, not shown, since the
+tabs are hidden while the map moves.

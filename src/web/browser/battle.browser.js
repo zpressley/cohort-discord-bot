@@ -764,6 +764,8 @@ test('on a phone: the muster names the field\'s ground to fight for; the tent ma
     await p.goto(base + `/b/${seat}`)
     await p.waitForSelector('#map-scroll svg')
     assert.equal(await p.textContent('#ground-line'), 'The ground to fight for, the Old Mill Bridge, is held by no one.')
+    // (Ruled 2026-11-30: under the bar only what he must not miss: nothing yet.)
+    assert.equal(await p.locator('#ground-live').isHidden(), true, 'nothing under the bar while no one holds the ground')
     assert.match(await p.locator('#map-scroll svg').innerHTML(), /the Old Mill Bridge/)
     const width = await p.evaluate(() => document.documentElement.scrollWidth)
     assert.ok(width <= 390, `no sideways scroll (${width} px)`)
@@ -776,6 +778,10 @@ test('on a phone: the muster names the field\'s ground to fight for; the tent ma
       await p.waitForSelector('.dispatch')
       if (!taken && /^The enemy holds the Old Mill Bridge/.test(await p.textContent('#ground-line'))) {
         taken = true
+        // The enemy on the clock to win by it: said under the bar, in the
+        // dispatch's words, while it matters.
+        assert.equal(await p.locator('#ground-live').isVisible(), true, 'the clock to lose the field is in view')
+        assert.match(await p.textContent('#ground-live'), /^The enemy has held the Old Mill Bridge long: unless you take it from him within .+, the field is his\.$/)
         await shot('ground-map')
       }
     }
@@ -1527,7 +1533,8 @@ test('after a turn your units slide from where they were to where the view puts 
     const before = await counterPlaces(p)
     await p.fill('#orders', 'everyone advance')
     await p.click('#send')
-    await p.waitForSelector('.dispatch')
+    // (The tabs are out of the way while the map moves.)
+    await p.waitForSelector('.dispatch', { state: 'attached' })
     // Moving: some counter is not yet where the view puts it.
     const mid = await counterPlaces(p)
     assert.ok(await p.evaluate(() => document.getAnimations().length > 0), 'the map is moving')
@@ -1538,7 +1545,7 @@ test('after a turn your units slide from where they were to where the view puts 
         await p.waitForTimeout(450)
       }
     }
-    await p.waitForFunction(() => document.getAnimations().length === 0, null, { timeout: 6000 })
+    await p.waitForFunction(() => document.getAnimations().length === 0, null, { timeout: 8000 })
     // Ended: every counter where the view puts it, and the view is the server's.
     const view = await p.evaluate((t) => fetch(`/api/seat/${t}`).then(r => r.json()), seat)
     const after = await counterPlaces(p)
@@ -1575,7 +1582,7 @@ test('a tap skips the movement: the units are in their places at once, and the t
     await soloTent(p, base)
     await p.fill('#orders', 'everyone advance')
     await p.click('#send')
-    await p.waitForSelector('.dispatch')
+    await p.waitForSelector('.dispatch', { state: 'attached' })
     assert.ok(await p.evaluate(() => document.getAnimations().length > 0), 'the map is moving')
     const hint = await p.textContent('#map-hint')
     const box = await p.locator('#map-scroll').boundingBox()
@@ -1586,8 +1593,174 @@ test('a tap skips the movement: the units are in their places at once, and the t
       assert.ok(Math.hypot(c.at.x - c.view.x, c.at.y - c.view.y) < 1.5, `${c.id} is on its square`)
     }
     assert.equal(await p.textContent('#map-hint'), hint, 'the tap picked nothing and named no place')
-    // The next tap is the map's again.
-    await p.locator('#map-scroll').click({ position: { x: box.width / 2, y: box.height / 2 } })
+    // The next tap is the map's again (the map back in its own box, the
+    // screen no longer cleared for the movement).
+    const back = await p.locator('#map-scroll').boundingBox()
+    await p.locator('#map-scroll').click({ position: { x: back.width / 2, y: back.height / 2 } })
     await p.waitForFunction((h) => document.getElementById('map-hint').textContent !== h, hint)
+  })
+})
+
+// The battle screen on a phone (ruled 2026-11-30: "No need to constantly
+// have the game type taking up screen space especially on a phone. Just
+// have it say the game type somewhere."; "On a phone shrink the top bar,
+// say more with less, but I like the buttons there").
+test('on a phone the top bar is one row: the turn at a glance, Menu and where the battle stands a finger\'s size, and the kind of battle in a word that opens its full words on a tap', { skip }, async () => {
+  await withApp(async ({ base, browser, errors }) => {
+    const p = await page(browser, errors, { width: 390, height: 844 })
+    await soloTent(p, base)
+    const bar = await p.locator('#bar').boundingBox()
+    assert.ok(bar.height <= 49, `the bar is one row (${bar.height} px)`)
+    for (const sel of ['#to-menu', '#bar-more']) {
+      const b = await p.locator(sel).boundingBox()
+      assert.ok(b.height >= 44 && b.width >= 44, `${sel} is a finger's size (${b.width} x ${b.height})`)
+    }
+    assert.equal(await p.locator('.bar .chip').textContent(), 'Your orders')
+    assert.equal(await p.locator('.bar-glance').textContent(), 'Turn 1')
+    assert.equal(await p.locator('.bar-kind').textContent(), 'Pitched battle', 'the kind of battle in a word or two')
+    assert.equal(await p.locator('.bar-title strong').isHidden(), true, 'the battle\'s name is behind the tap')
+    // No standing paragraph about the kind of battle over the map.
+    assert.equal(await p.locator('#ground-live').isHidden(), true)
+    assert.equal(await p.locator('#battle-sheet').isHidden(), true)
+    await p.click('#bar-more')
+    assert.equal(await p.locator('#battle-sheet').isVisible(), true)
+    assert.match(await p.textContent('#battle-sheet'), /Crownhill[\s\S]*turn 1[\s\S]*A pitched battle: no ground to fight for\. Break the enemy/)
+    // Any tap closes it.
+    await p.click('[data-tab="army"]')
+    assert.equal(await p.locator('#battle-sheet').isHidden(), true)
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth) <= 390, 'no sideways scroll')
+    // After a turn: the time of battle joins the turn.
+    await p.click('[data-tab="orders"]')
+    await p.fill('#orders', 'everyone hold')
+    await p.click('#send')
+    await p.waitForSelector('.dispatch')
+    assert.match(await p.locator('.bar-glance').textContent(), /^Turn 2 · \d+ (h|min)/)
+    assert.ok((await p.locator('#bar').boundingBox()).height <= 49, 'still one row')
+
+    // A desktop keeps the fuller bar: the name, your side and the time, and
+    // the kind of battle after them, with the same tap.
+    const d = await page(browser, errors, { width: 1280, height: 800 })
+    await d.goto(p.url())
+    await d.waitForSelector('#map-scroll svg')
+    assert.equal(await d.locator('.bar-title strong').isVisible(), true)
+    assert.match(await d.locator('.bar-full').textContent(), /turn 2/)
+    assert.equal(await d.locator('.bar-glance').isHidden(), true)
+    await d.click('.bar-kind')
+    assert.equal(await d.locator('#battle-sheet').isVisible(), true)
+  })
+})
+
+// Ruled 2026-11-30: "Can we have an option to replay the movement. When
+// you click give orders it should switch the the map and clear out
+// everything so you just see the movement. Then the hud returns".
+const hudHidden = (p) => p.evaluate(() => ['#bar', '.tabs', '.panel', '.map-tools', '.map-find', '#map-hint']
+  .every(sel => { const el = document.querySelector(sel); return !el || el.getClientRects().length === 0 }))
+const hudShown = (p) => p.evaluate(() => ['#bar', '.tabs', '.map-tools', '.map-find']
+  .every(sel => document.querySelector(sel).getClientRects().length > 0))
+const watching = (p) => p.evaluate(() => document.getElementById('app').classList.contains('watching'))
+
+test('after orders are sent only the map shows, filling the screen, while the units move; then the bar, the tabs and the buttons return, on the Dispatches tab', { skip }, async () => {
+  await withApp(async ({ base, browser, errors }) => {
+    const p = await page(browser, errors, { width: 390, height: 844 }, { motion: true })
+    await soloTent(p, base)
+    await p.fill('#orders', 'everyone advance')
+    await p.click('#send')
+    await p.waitForSelector('.dispatch', { state: 'attached' })
+    assert.ok(await p.evaluate(() => document.getAnimations().length > 0), 'the map is moving')
+    assert.ok(await hudHidden(p), 'the bar, the tabs, the hint and the map\'s buttons are out of the way')
+    const map = await p.locator('#map-scroll').boundingBox()
+    assert.ok(map.y <= 1 && map.height >= 840, `the map fills the screen (${map.y}, ${map.height})`)
+    await p.waitForFunction(() => !document.getElementById('app').classList.contains('watching'), null, { timeout: 5000 })
+    assert.ok(await hudShown(p), 'everything comes back')
+    assert.equal(await p.getAttribute('[data-tab="dispatches"]', 'aria-selected'), 'true')
+    // A tap brings it all back at once.
+    await p.click('[data-tab="orders"]')
+    await p.fill('#orders', 'everyone advance')
+    await p.click('#send')
+    await p.waitForFunction(() => document.getElementById('app').classList.contains('watching'))
+    await p.mouse.click(195, 400)
+    assert.equal(await watching(p), false)
+    assert.ok(await hudShown(p), 'a tap brings everything back')
+  })
+})
+
+test('"Watch the turn again" replays the last movement with only the map on the screen, and a reload keeps it', { skip }, async () => {
+  await withApp(async ({ base, browser, errors }) => {
+    const p = await page(browser, errors, { width: 390, height: 844 }, { motion: true })
+    await soloTent(p, base)
+    assert.equal(await p.locator('#watch-again').count(), 0)
+    await p.fill('#orders', 'everyone advance')
+    await p.click('#send')
+    await p.waitForSelector('.dispatch', { state: 'attached' })
+    await p.waitForFunction(() => document.getAnimations().length === 0, null, { timeout: 8000 })
+    const ended = await counterPlaces(p)
+    await p.click('#watch-again')
+    assert.ok(await p.evaluate(() => document.getAnimations().length > 0), 'the map moves again')
+    assert.ok(await hudHidden(p), 'with only the map on the screen')
+    assert.ok((await counterPlaces(p)).some(c => Math.hypot(c.at.x - c.view.x, c.at.y - c.view.y) > 2), 'from where they were')
+    await p.waitForFunction(() => document.getAnimations().length === 0, null, { timeout: 8000 })
+    // (A moment on the units where they ended, and the screen returns.)
+    await p.waitForFunction(() => !document.getElementById('app').classList.contains('watching'), null, { timeout: 2000 })
+    assert.ok(await hudShown(p))
+    assert.deepEqual((await counterPlaces(p)).map(c => c.tile), ended.map(c => c.tile), 'and ends where the turn left them')
+    // A reload keeps the picture from before the turn, in this tab.
+    await p.reload()
+    await p.waitForSelector('#map-scroll svg')
+    await p.click('[data-tab="dispatches"]')
+    assert.equal(await p.locator('#watch-again').count(), 1)
+    await p.click('#watch-again')
+    assert.ok(await p.evaluate(() => document.getAnimations().length > 0), 'the map moves again after a reload')
+  })
+})
+
+test('with reduced motion asked for, nothing moves and nothing is hidden after a turn, and there is nothing to watch again', { skip }, async () => {
+  await withApp(async ({ base, browser, errors }) => {
+    const p = await page(browser, errors, { width: 390, height: 844 })
+    await soloTent(p, base)
+    await p.fill('#orders', 'everyone advance')
+    await p.click('#send')
+    await p.waitForSelector('.dispatch')
+    assert.equal(await p.evaluate(() => document.getAnimations().length), 0)
+    assert.equal(await watching(p), false)
+    assert.ok(await hudShown(p))
+    assert.equal(await p.locator('#watch-again').count(), 0)
+  })
+})
+
+test('a turn that comes in while you wait on the other player is watched with only the map on the screen; not while you are changing your orders', { skip }, async () => {
+  await withApp(async ({ base, browser, errors }) => {
+    const post = async (url, body) => (await fetch(base + url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) })).json()
+    const redC = (await post('/api/commanders', { faction: 'rome' })).token
+    const blueC = (await post('/api/commanders', { faction: 'han' })).token
+    const seats = (await post('/api/battles', { opponent: 'friend', side: 'red', seed: 5, commander: redC, objectives: [] })).seats
+    await post(`/api/seat/${seats.blue}/join`, { commander: blueC })
+    const p = await page(browser, errors, { width: 390, height: 844 }, { motion: true })
+    // (The page looks again when it is shown: as if he came back to it.)
+    const looksAgain = () => p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await p.goto(`${base}/b/${seats.red}`)
+    await p.waitForSelector('#orders')
+    await p.fill('#orders', 'everyone advance')
+    await p.click('#send')
+    await p.waitForSelector('.calm')
+    await post(`/api/seat/${seats.blue}/orders`, { text: 'everyone hold' })
+    await looksAgain()
+    await p.waitForFunction(() => document.getElementById('app').classList.contains('watching'), null, { timeout: 5000 })
+    assert.ok(await hudHidden(p), 'only the map, while it moves')
+    await p.waitForFunction(() => !document.getElementById('app').classList.contains('watching'), null, { timeout: 5000 })
+    assert.ok(await hudShown(p))
+
+    // Changing his orders while he waits: the screen is left to him.
+    await p.click('[data-tab="orders"]')
+    await p.fill('#orders', 'everyone hold')
+    await p.click('#send')
+    await p.waitForSelector('.calm')
+    await p.click('#change')
+    await p.waitForSelector('#orders')
+    await post(`/api/seat/${seats.blue}/orders`, { text: 'everyone hold' })
+    const turn = await p.textContent('.bar-glance')
+    await looksAgain()
+    await p.waitForFunction((t) => document.querySelector('.bar-glance')?.textContent !== t, turn, { timeout: 5000 })
+    assert.equal(await watching(p), false, 'nothing is hidden while he writes')
+    assert.ok(await hudShown(p))
   })
 })

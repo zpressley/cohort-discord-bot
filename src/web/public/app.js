@@ -1269,7 +1269,11 @@ async function tent(token) {
     // The map at full height (on a phone it shares the screen with the orders).
     tall: false,
     // The verdict's replay: the battle as you saw it after an earlier turn.
-    shown: null
+    shown: null,
+    // The kind of battle's words, open from the bar.
+    sheet: false,
+    // The next movement is watched with the map alone on the screen.
+    watch: false
   }
 
   // Held by the enemy, his units out of his sight have no place on his map.
@@ -1288,7 +1292,7 @@ async function tent(token) {
 
   app.innerHTML = `
     <header class="bar" id="bar"></header>
-    <p class="ground-line" id="ground-line" hidden></p>
+    <p class="ground-line" id="ground-live" role="status" hidden></p>
     <div class="tent">
       <section class="map-wrap" aria-label="The map">
         <div class="map-scroll" id="map-scroll"></div>
@@ -1325,22 +1329,127 @@ async function tent(token) {
     if (!motion?.running || !tapFrom || Math.hypot(event.clientX - tapFrom.x, event.clientY - tapFrom.y) > 12) return
     motion.finish()
     skipTap = scroll.contains(event.target)
+    endWatching()
   }, { capture: true, signal: leftTent })
   // A turn's new view: the map moves from the one before (renderMap).
   const moveIfTurned = (before) => {
     const a = before?.battle
     const b = state.view.battle
-    if (a && (a.minutes !== b.minutes || a.turn !== b.turn || a.status !== b.status)) state.moveFrom = before
+    if (a && (a.minutes !== b.minutes || a.turn !== b.turn || a.status !== b.status)) { state.moveFrom = before; rememberTurn(before) }
   }
 
+  // ── Watching the movement (ruled 2026-11-30: "When you click give orders
+  // it should switch the the map and clear out everything so you just see
+  // the movement. Then the hud returns") ──
+  // After his own orders (or his Wait, when held) bring a new turn, and when
+  // one comes in while he waited with no orders open, only the map is on the
+  // screen while the units move (a little longer than the usual movement,
+  // WATCH_MS); then the bar, the tabs and the map's buttons come back as
+  // they were. A tap brings them back at once. With reduced motion asked
+  // for, nothing moves and nothing is hidden.
+  const WATCH_MS = 2800
+  let watching = null
+  // A change to the map's window that keeps what is in its middle there.
+  function keepMiddle(change) {
+    const x = scroll.scrollLeft + scroll.clientWidth / 2
+    const y = scroll.scrollTop + scroll.clientHeight / 2
+    change()
+    scroll.scrollLeft = x - scroll.clientWidth / 2
+    scroll.scrollTop = y - scroll.clientHeight / 2
+    placed = { left: scroll.scrollLeft, top: scroll.scrollTop }
+  }
+  function beginWatching() {
+    if (watching) return
+    if (state.sheet) { state.sheet = false; renderBar() }
+    watching = { pageY: window.scrollY, timer: setTimeout(endWatching, WATCH_MS + 300) }
+    keepMiddle(() => app.classList.add('watching'))
+    window.scrollTo(0, 0)
+  }
+  function endWatching() {
+    if (!watching) return
+    clearTimeout(watching.timer)
+    const { pageY } = watching
+    watching = null
+    keepMiddle(() => app.classList.remove('watching'))
+    window.scrollTo(0, pageY)
+    markGround()
+  }
+  leftTent.addEventListener('abort', () => { if (watching) clearTimeout(watching.timer); watching = null; app.classList.remove('watching') })
+  // Not while he could be writing his orders.
+  const writing = () => state.editing || ['TEXTAREA', 'INPUT'].includes(document.activeElement?.tagName)
+
+  // "Watch the turn again": the browser keeps the view it had before this
+  // one (in memory, and for this tab's life in sessionStorage, so a reload
+  // keeps it). Only what his side was already shown; nothing is asked of
+  // the server.
+  const LAST_TURN = `cohort.lastTurn.${token}`
+  const stampOf = (v) => `${v.battle.turn}:${v.battle.minutes}:${v.battle.status}`
+  let lastTurn = null
+  try { lastTurn = JSON.parse(sessionStorage.getItem(LAST_TURN) ?? 'null') } catch { lastTurn = null }
+  function rememberTurn(before) {
+    lastTurn = { to: stampOf(state.view), before: { own: before.own, enemies: before.enemies, fallen: before.fallen, objectives: before.objectives, camps: before.camps } }
+    try { sessionStorage.setItem(LAST_TURN, JSON.stringify(lastTurn)) } catch { /* kept in memory only */ }
+  }
+  const canWatchAgain = () => Boolean(lastTurn?.before && lastTurn.to === stampOf(state.view)) && !state.shown && !reducedMotion()
+  function watchAgain() {
+    if (!canWatchAgain()) return
+    const was = { ...state.view, ...lastTurn.before }
+    // The map as it was, drawn still; then the movement from it to now.
+    state.shown = was
+    renderMap()
+    state.shown = null
+    state.moveFrom = was
+    state.watch = true
+    renderMap()
+  }
+
+  // The top bar (ruled 2026-11-30: "On a phone shrink the top bar, say
+  // more with less, but I like the buttons there"). On a phone, one row:
+  // Menu, the turn and the time of battle with the kind of battle under
+  // them (and night, once it is near), and where the battle stands. A tap
+  // on the middle opens the rest: the battle's name, your side, the full
+  // time, and the kind of battle in full, how it is won and who holds the
+  // ground. A desktop keeps the fuller bar, with the same tap.
+  const NIGHT_NEAR = 60
+  const capital = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : '')
+  const short = (minutes) => clock(minutes).replace(/ of battle$/, '').trim()
   function renderBar() {
     const b = state.view.battle
     const chip = b.status === 'your-orders' ? '<span class="chip chip-dark">Your orders</span>' : `<span class="chip">${esc(STATUS[b.status])}</span>`
+    const full = `${esc(sideName(b.side))} · turn ${b.turn}${b.turnLimit ? ` of ${b.turnLimit}` : ''} · ${b.day ? dayClock(b) : `${esc(clock(b.minutes))}${b.dayMinutes ? ` · night falls at ${esc(clock(b.dayMinutes).replace(/ of battle$/, ''))}` : ''}`}`
+    // At a glance: the turn, the time of battle, and night once it is near.
+    const into = b.day ? b.minutes - (b.day - 1) * b.dayMinutes : b.minutes
+    const nightIn = b.dayMinutes && b.status !== 'finished' ? b.dayMinutes - into : null
+    const glance = [`${b.day ? `Day ${b.day} · t` : 'T'}urn ${b.turn}${b.turnLimit ? ` of ${b.turnLimit}` : ''}`, into ? short(into) : ''].filter(Boolean).join(' · ')
+    const kind = capital(b.kindName ?? (b.kindTitle ?? '').replace(/^an? /i, ''))
+    const near = nightIn !== null && nightIn > 0 && nightIn <= NIGHT_NEAR ? `night in ${short(nightIn)}` : ''
+    const v = state.view
+    const ground = v.groundLine ? [v.groundLine] : (v.objectives ?? []).map(o => o.said).filter(Boolean)
     document.getElementById('bar').innerHTML = `
       <a href="/" data-link id="to-menu">Menu</a>
-      <div class="bar-title"><strong>${esc(b.title)}</strong><span>${esc(sideName(b.side))} · turn ${b.turn}${b.turnLimit ? ` of ${b.turnLimit}` : ''} · ${b.day ? dayClock(b) : `${esc(clock(b.minutes))}${b.dayMinutes ? ` · night falls at ${esc(clock(b.dayMinutes).replace(/ of battle$/, ''))}` : ''}`}</span></div>
-      ${chip}`
+      <button type="button" class="bar-title" id="bar-more" aria-expanded="${state.sheet}" aria-controls="battle-sheet"><strong>${esc(b.title)}</strong><span class="bar-line"><span class="bar-full">${full}</span><span class="bar-glance">${esc(glance)}</span><span class="bar-kind">${kind ? `<u>${esc(kind)}</u>` : ''}${near ? `<span class="bar-night">${kind ? ' · ' : ''}${esc(near)}</span>` : ''}</span></span></button>
+      ${chip}
+      <div class="battle-sheet" id="battle-sheet" role="dialog" aria-label="The battle"${state.sheet ? '' : ' hidden'}>
+        <p class="sheet-name"><strong>${esc(b.title)}</strong></p>
+        <p class="note">${full}</p>
+        ${b.kindTitle && !ground.join(' ').startsWith(b.kindTitle) ? `<p class="label-caps">${esc(b.kindTitle)}</p>` : ''}
+        ${v.kindSaid && !ground.includes(v.kindSaid) ? `<p>${esc(v.kindSaid)}</p>` : ''}
+        <p class="sheet-ground" id="ground-line"${ground.length ? '' : ' hidden'}>${esc(ground.join(' '))}</p>
+        <p class="note">Tap anywhere to close.</p>
+      </div>`
+    document.getElementById('bar-more').addEventListener('click', () => { state.sheet = !state.sheet; renderBar() })
   }
+  // The words open close on the next tap, wherever it is.
+  document.addEventListener('click', (event) => {
+    if (!state.sheet || event.target.closest?.('#bar-more')) return
+    state.sheet = false
+    renderBar()
+  }, { capture: true, signal: leftTent })
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return
+    if (state.sheet) { state.sheet = false; renderBar() }
+    if (motion?.running) { motion.finish(); endWatching() }
+  }, { signal: leftTent })
 
   function renderMap({ keepScroll = true } = {}) {
     const left = scroll.scrollLeft
@@ -1353,6 +1462,9 @@ async function tent(token) {
     motion = null
     const from = state.moveFrom
     state.moveFrom = null
+    const watch = state.watch && Boolean(from) && !state.shown && !reducedMotion()
+    state.watch = false
+    if (!watch) endWatching()
     const leaving = from && !reducedMotion() ? [...scroll.querySelectorAll('svg .mover')] : []
     // The map is drawn for its zoom, so that its words read at a readable
     // size (map.js, LABEL_PX); the first time, at the zoom it opens at.
@@ -1368,7 +1480,7 @@ async function tent(token) {
     svg.style.height = 'auto'
     // (Put back as it was: not a move of his own.)
     if (keepScroll) placed = { left, top }
-    if (from && !reducedMotion()) motion = moveBetween(svg, onMap(from), onMap(showing), leaving, { k: Math.max(1, 1 / state.zoom) })
+    if (from && !reducedMotion()) motion = moveBetween(svg, onMap(from), onMap(showing), leaving, { k: Math.max(1, 1 / state.zoom), ...(watch ? { ms: WATCH_MS } : {}) })
     if (state.shown) { if (keepScroll) { scroll.scrollLeft = left; scroll.scrollTop = top } return }
     // (A tap that finished the movement does nothing more: skipTap.)
     const unlessSkipped = (fn) => (...args) => { if (skipTap) { skipTap = false; return } fn(...args) }
@@ -1384,6 +1496,7 @@ async function tent(token) {
     })
     if (keepScroll) { scroll.scrollLeft = left; scroll.scrollTop = top }
     markGround()
+    if (watch) beginWatching()
   }
 
   // ── Opening the map (docs/REVIEW-2026-11.md, S14) ──
@@ -1752,7 +1865,8 @@ async function tent(token) {
   function dispatches(body) {
     const list = state.view.dispatches
     if (!list.length) { body.innerHTML = '<p class="note">No dispatches yet. They come in once the first turn runs.</p>'; return }
-    body.innerHTML = list.map((d, i) => `
+    const again = canWatchAgain() ? '<button class="btn btn-quiet btn-wide" type="button" id="watch-again">Watch the turn again</button>' : ''
+    body.innerHTML = again + list.map((d, i) => `
       <article class="dispatch">
         <header><h3>Turn ${d.turn}</h3><span class="when">${d.plainReport && !d.narrated ? '<span class="flag" title="The dispatch could not be written this turn; this is the plain account.">plain report</span> ' : ''}${esc(clock(d.minutes))} · ${esc(WHY[d.interrupt] ?? d.interrupt)}</span></header>
         ${d.narrated ? `<p class="told">${esc(d.narrated)}</p>` : ''}
@@ -1760,6 +1874,7 @@ async function tent(token) {
           ? `<details><summary>The plain account</summary><ul>${d.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul></details>`
           : `<ul>${d.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>`}
       </article>`).join('')
+    document.getElementById('watch-again')?.addEventListener('click', watchAgain)
   }
 
   // The first turn's card: what the game understands, as orders to tap.
@@ -1924,6 +2039,7 @@ async function tent(token) {
           await call()
           state.readback = null
           state.offering = null
+          state.watch = true
           { const before = state.view; await load(); moveIfTurned(before) }
           state.tab = state.view.battle.status === 'waiting' ? 'orders' : 'dispatches'
           if (state.view.battle.status === 'finished' || state.view.commander?.status === 'held') state.tab = 'orders'
@@ -2017,7 +2133,7 @@ async function tent(token) {
         state.readback = null
         state.editing = false
         { const before = state.view; await load(); moveIfTurned(before) }
-        if (result.status === 'turn-ran') state.tab = 'dispatches'
+        if (result.status === 'turn-ran') { state.tab = 'dispatches'; state.watch = true }
         renderAll()
         afterTurn()
         watch()
@@ -2135,14 +2251,16 @@ async function tent(token) {
     return shown.turn === 0 ? 'The field before the first orders.' : `The field at ${clock(shown.battle.minutes)}.`
   }
 
-  // The ground to fight for, and who holds it (every side knows at once).
+  // The ground to fight for, and who holds it (every side knows at once),
+  // is in the bar's words (renderBar). Under the bar only what he must not
+  // miss, while it matters (ruled 2026-11-30: "No need to constantly have
+  // the game type taking up screen space"): a side on the clock to win by
+  // the ground, or an army holding out by its camp.
   function renderGround() {
-    const line = document.getElementById('ground-line')
-    // (One line for the whole battle where the server gives one: a pitched
-    // battle's rule, or several grounds and some of them to hold.)
-    const said = state.view.groundLine ? [state.view.groundLine] : (state.view.objectives ?? []).map(o => o.said).filter(Boolean)
-    line.hidden = said.length === 0
-    line.textContent = said.join(' ')
+    const line = document.getElementById('ground-live')
+    const said = state.view.groundClock ? capital(state.view.groundClock).replace(/([^.])$/, '$1.') : ''
+    line.hidden = !said
+    line.textContent = said
   }
 
   function renderAll() {
@@ -2179,6 +2297,8 @@ async function tent(token) {
         if (night) return
         if (s.status !== state.view.battle.status || s.turn !== state.view.battle.turn || (s.table ?? null) !== (state.view.battle.table ?? null)) {
           const turned = s.turn !== state.view.battle.turn
+          // Waiting on the other side, with no orders open: he watches it.
+          state.watch = turned && state.view.battle.status === 'waiting' && !writing()
           { const before = state.view; await load(); moveIfTurned(before) }
           if (s.status === 'your-orders' && turned) state.tab = 'dispatches'
           renderAll()

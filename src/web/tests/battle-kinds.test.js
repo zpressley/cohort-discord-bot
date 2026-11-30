@@ -144,6 +144,31 @@ test('on Crownhill\'s three fords the tent says who holds which, as every side k
   } finally { await app.close() }
 })
 
+// Ruled 2026-11-30: the kind of battle said in a word in the bar, its full
+// words behind a tap; under the bar only what he must not miss.
+test('the tent names the kind of battle in a word, says how it is won in the first dispatch\'s words, and puts the clock under the bar only while a side is on it', async () => {
+  const app = await start()
+  try {
+    const pitched = await mustered(app, { map: 'crownhill', kind: 'pitched' })
+    const p = (await app.api('GET', `/api/seat/${pitched.seats.red}`)).body
+    assert.equal(p.battle.kindName, 'pitched battle')
+    assert.equal(p.kindSaid, p.groundLine, 'a pitched battle: the same words as the line it had')
+    assert.equal(p.groundClock, null)
+
+    const made = await mustered(app, { map: 'crownhill', kind: 'ground', opponent: 'friend' })
+    const red = (await app.api('GET', `/api/seat/${made.seats.red}`)).body
+    assert.equal(red.battle.kindName, 'battle for ground')
+    assert.match(red.kindSaid, /^The ground to fight for: the North Ford, Miller's Crossing and the South Ford\. Hold two of the three fords alone for 1 h/)
+    assert.equal(red.groundClock, null, 'no one on the clock: nothing under the bar')
+    const game = app.store.seatOf(made.seats.red).entry.game
+    game.objectiveHolds['ground-1'] = { side: 'red', turns: 0, sinceMinute: 0 }
+    game.objectiveHolds['ground-2'] = { side: 'red', turns: 0, sinceMinute: 0 }
+    game.fieldHold = { side: 'red', sinceMinute: 0 }
+    assert.equal((await app.api('GET', `/api/seat/${made.seats.red}`)).body.groundClock, 'hold the North Ford and Miller\'s Crossing 1 h more and the field is yours')
+    assert.equal((await app.api('GET', `/api/seat/${made.seats.blue}`)).body.groundClock, 'the enemy has held the North Ford and Miller\'s Crossing long: unless you take one from him within 1 h, the field is his')
+  } finally { await app.close() }
+})
+
 test('the first dispatch of a battle for the fords gives the rule: two of the three, alone, for an hour', async () => {
   const app = await start()
   try {

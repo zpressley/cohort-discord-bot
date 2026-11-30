@@ -163,6 +163,46 @@ function battleLine(game, side) {
   })
 }
 
+// The battle screen on a phone (ruled 2026-11-30): the kind of battle and
+// how it is won, behind a tap in the bar, in the first dispatch's words;
+// and the part of the line under the map he must not miss, kept in view
+// only while it matters: a side on the clock to win by the ground, or an
+// army broken and holding out by its camp. Null when nothing is.
+function kindSaid(game) {
+  if (game.objectives.length > 0) {
+    const names = game.objectives.map(o => o.name)
+    const minutes = game.spec.objectiveHoldMinutes ?? T.GROUND.HOLD_MINUTES
+    return `${GROUND.toFightFor(names)} ${neededOf(game)
+      ? GROUND.some.rule(neededOf(game), names.length, calledOf(game), minutes)
+      : GROUND.rule(names, minutes, game.objectives.some(o => (o.reach ?? (o.single ? 1 : 0)) > 0))}`
+  }
+  if (game.battle.camps) return KINDS.camps.said()
+  return KINDS.pitched.tent(T.PITCHED.STAND_SHARE)
+}
+function groundClock(game, side) {
+  if (game.outcome.decided) return null
+  if (game.battle.camps) {
+    const out = campView(game, side)?.holdingOut ?? []
+    return out.length ? out.map(w => CAMP_WORDS.holdsOut(w === 'own')).join('. ') : null
+  }
+  if (!game.objectives.length || game.spec.objectiveTurnsToWin) return null
+  const length = game.spec.objectiveHoldMinutes ?? T.GROUND.HOLD_MINUTES
+  const holderOf = (o) => game.objectiveHolds[o.id]?.side ?? null
+  if (neededOf(game)) {
+    const f = game.fieldHold ?? null
+    if (!f) return null
+    const names = game.objectives.filter(o => holderOf(o) === f.side).map(o => o.name)
+    return GROUND.some.close(names, f.side === side, Math.max(0, length - (game.minutesElapsed - f.sinceMinute)))
+  }
+  const holder = holderOf(game.objectives[0])
+  if (!holder || !game.objectives.every(o => holderOf(o) === holder)) return null
+  const left = Math.max(0, length - Math.min(...game.objectives.map(o => game.minutesElapsed - game.objectiveHolds[o.id].sinceMinute)))
+  const names = game.objectives.map(o => o.name)
+  if (names.length > 1) return GROUND.some.close(names, holder === side, left)
+  const words = game.battle.commanders?.[side]?.status === 'held' ? GROUND.held : GROUND
+  return words.close(names[0], holder === side, left)
+}
+
 // ── A battle of camps (ruled 2026-11-25; engine/battle/camp.js) ──
 // What a side knows of the camps, for the tent: its own (status, place,
 // ground, who carries it, the assaults it has taken) and the enemy's only
@@ -1114,6 +1154,7 @@ function createBattleStore({ dir = null, storage = null, ai = null, now = () => 
       // The kind of battle (ruled 2026-11-25), in words.
       kind: kindOfBattle(game.spec),
       kindTitle: KINDS[kindOfBattle(game.spec)]?.title ?? null,
+      kindName: KINDS[kindOfBattle(game.spec)]?.name ?? null,
       // Night fell, there is no next day yet, and both sides have men to
       // fight it: the main menu lists the battle as going on.
       ...(game.outcome.reason === 'night fell' && !entry.next && !Object.values(nightArmies(entry).left).some(n => n === 0) ? { fightOn: NIGHT.fightOn } : {}),
@@ -1369,6 +1410,10 @@ function createBattleStore({ dir = null, storage = null, ai = null, now = () => 
       // One line under the map for the whole battle, where it says it
       // better: a pitched battle's rule; some of several grounds to hold.
       groundLine: battleLine(game, side),
+      // The kind of battle and how it is won, behind a tap in the bar; and
+      // what he must not miss, while it matters (ruled 2026-11-30).
+      kindSaid: kindSaid(game),
+      groundClock: groundClock(game, side),
       // A battle of camps: the camps as this side knows them, and the day.
       ...(battle.camps ? { camps: campView(game, side) } : {}),
       // Some of several grounds to hold: how many, and what they are called
