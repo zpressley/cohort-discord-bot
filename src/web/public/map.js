@@ -140,7 +140,7 @@ function clusterLabel(group, ghost, aged = false, own = true) {
   if (!own) return group.length <= 2 ? group.map(enemyName).join(', ') : `${group.length} enemy units`
   return group.length <= 2 ? group.map(g => g.name).join(', ') : `${group.length} units`
 }
-const enemyName = (u) => {
+export const enemyName = (u) => {
   const name = String(u.name ?? '')
   return /^enemy\b/i.test(name) ? name.charAt(0).toLowerCase() + name.slice(1) : `enemy ${name.toLowerCase()}`
 }
@@ -460,6 +460,10 @@ const REACH = 26
  *   onPick(unitId | null)        a unit of yours was tapped (or the pick cleared)
  *   onStack(units)               a tap fell on several of your units: choose one
  *   onOrder(unit, x, y)          a picked unit was pointed at a place
+ *   onAttack(unit, enemies)      a picked unit was pointed at an enemy (in
+ *                                sight or last seen): every enemy on that
+ *                                tile, those in sight first (ruled
+ *                                2026-11-30: a stack is fought together)
  *   onPlace(x, y)                a place was tapped with no unit picked
  *   onPinch(factor, x, y)        two fingers moved: scale by factor about the
  *                                client point x, y
@@ -483,6 +487,10 @@ export function attachGestures(svg, view, getPicked, handlers) {
   }
   const standing = view.own.filter(u => !u.broken)
   const ownAt = (t) => standing.filter(u => u.position.x === t.x && u.position.y === t.y)
+  // The enemy his side sees or last saw on a tile (only what the server
+  // sent: nothing more is known here), those in sight first.
+  const enemyAt = (t) => (view.enemies ?? []).filter(e => e.position && e.position.x === t.x && e.position.y === t.y)
+    .sort((a, b) => (a.status === 'visible' ? 0 : 1) - (b.status === 'visible' ? 0 : 1))
   // Units whose counter is within reach of the finger, nearest first.
   const ownNear = (event) => {
     const p = toMap(event)
@@ -542,7 +550,11 @@ export function attachGestures(svg, view, getPicked, handlers) {
     const sameTile = t.x === start.t.x && t.y === start.t.y
 
     // Dragged one of yours to somewhere else: that is an order.
-    if (start.unit && moved && !sameTile) return handlers.onOrder(start.unit, t.x, t.y)
+    // (Onto an enemy: an attack on it.)
+    if (start.unit && moved && !sameTile) {
+      const foes = handlers.onAttack ? enemyAt(t) : []
+      return foes.length ? handlers.onAttack(start.unit, foes) : handlers.onOrder(start.unit, t.x, t.y)
+    }
     // A drag that was not from a unit is the map being scrolled.
     if (moved) return
     const picked = getPicked()
@@ -553,6 +565,9 @@ export function attachGestures(svg, view, getPicked, handlers) {
     if (here.length === 1) return handlers.onPick(picked === here[0].id ? null : here[0].id)
     if (picked) {
       const unit = view.own.find(u => u.id === picked)
+      // A tap on an enemy attacks it; on anywhere else, marches there.
+      const foes = handlers.onAttack ? enemyAt(t) : []
+      if (unit && foes.length) return handlers.onAttack(unit, foes)
       if (unit) return handlers.onOrder(unit, t.x, t.y)
     }
     handlers.onPlace(t.x, t.y)

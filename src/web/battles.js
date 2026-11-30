@@ -49,6 +49,7 @@ const { BATTLE_OVER, kindWords } = require('../narrator/words')
 const { VERDICT } = require('../narrator/words')
 const { KINDS } = require('../narrator/words')
 const { CAMP: CAMP_WORDS } = require('../narrator/words')
+const { ATTACK_STACK } = require('../narrator/words')
 const { campTiles } = require('../engine/battle/camp')
 const { standShare } = require('../engine/orchestrator/victory')
 const { loadScenario, SCENARIOS, mapChoices } = require('../adapters/hotseat/scenarios')
@@ -58,6 +59,7 @@ const { fieldArmies, anyFaction, usualArmy, kitOf, baseOf } = require('../engine
 const { withSecondLine, linesOf } = require('../engine/army/secondLine')
 const { armyChanged, handOver, takeIn, moveOfficer, renameUnit } = require('../engine/command/company')
 const { checkArmy, appraise, unitNoun, perkLines } = require('./armies')
+const { nowLine } = require('./nowLine')
 const { rosterOf, marchingOf, checkMarching, fieldingOf, benchedOf, plainName, nameRefusal, renamed, without, addToRoster } = require('./roster')
 const { PARLEY } = T
 
@@ -1289,6 +1291,16 @@ function createBattleStore({ dir = null, storage = null, ai = null, now = () => 
       const given = game.orderLog.filter(l => l.side === side && Array.isArray(l.orders)).flatMap(l => l.orders).filter(o => o.unitRef === id).at(-1)
       return { arrives: shut.arrives, order: given ?? null }
     }
+    // The "Now" line of each card: from the tick his word of the unit is of,
+    // and the enemies his side knows (nowLine.js). Not once the battle is over.
+    const knownForNow = held ? [] : word ? knownEnemies(word) : sv.intel
+    const nameForNow = namer(game, side)
+    const nowCache = new Map()
+    const nowOf = (u, now, r) => {
+      if (game.outcome.decided) return null
+      if (!nowCache.has(u.id)) nowCache.set(u.id, nowLine({ game, side, unit: u, now, tick: r ? r.heard : battle.turn, enemies: knownForNow, name: nameForNow }))
+      return nowCache.get(u.id)
+    }
     const own = ownUnits.map(u => {
       if (held && !held.seen.has(u.id)) {
         return {
@@ -1358,6 +1370,9 @@ function createBattleStore({ dir = null, storage = null, ai = null, now = () => 
           : describeOrder(now.order, game.spec.standingOrders?.[side], namer(game, side)) +
             (now.rallied ? (now.morale !== null && now.morale <= 25 ? ' (rallied, at breaking point)' : ' (rallied)') : ''),
         target: now.order?.target ?? null,
+        // What they are doing now, and why not what he ordered, as far as
+        // his side knows (nowLine.js; ruled 2026-11-30). Absent: no news.
+        ...(nowOf(u, now, r) ? { now: nowOf(u, now, r) } : {}),
         // He may ride over to them (command/commander.js, canRide).
         ...(ride(u) ? { canRide: true } : {})
       }
@@ -1771,6 +1786,19 @@ function createBattleStore({ dir = null, storage = null, ai = null, now = () => 
   }
 
   /** Read orders back without sending them. */
+  // For each attack on a named enemy: the others his side knows on the same
+  // tile, who will be fought with it (the engine fights every enemy within
+  // a tile: runner.js, detectEngagements). Ids; the caller names them.
+  function stackNotes(entry, side, orders) {
+    const known = context(entry, side).enemies
+    return orders.filter(o => o.action === 'attack' && o.enemy).flatMap(o => {
+      const it = known.find(e => e.id === o.enemy)
+      if (!it?.position) return []
+      const others = known.filter(e => e.id !== it.id && e.position && e.position.x === it.position.x && e.position.y === it.position.y).map(e => e.id).sort()
+      return others.length ? [ATTACK_STACK.note(o.unitRef, it.id, others)] : []
+    })
+  }
+
   async function readBack(token, text) {
     const seat = seatOf(token)
     if (!seat) return null
@@ -1780,8 +1808,11 @@ function createBattleStore({ dir = null, storage = null, ai = null, now = () => 
     }
     const read = await interpretText(String(text ?? ''), context(seat.entry, seat.side), { ai })
     const name = namer(seat.entry.game, seat.side)
+    // An attack on one of several enemies on one tile is a fight with them
+    // all (ruled 2026-11-30): the read-back says so.
+    const together = stackNotes(seat.entry, seat.side, read.orders ?? [])
     return {
-      understood: read.understood.map(name), questions: read.questions.map(name), notes: (read.notes ?? []).map(name),
+      understood: read.understood.map(name), questions: read.questions.map(name), notes: [...(read.notes ?? []).map(name), ...together.map(n => capitalise(name(n)))],
       counsel: (read.counsel ?? []).map(name),
       choices: namedChoices(read.choices, name), source: read.source, surrender: read.surrender
     }

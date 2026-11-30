@@ -17,7 +17,7 @@
 // holds the battles and the officers. Everything shown about a battle comes from the
 // server already cut to your side's view.
 
-import { drawMap, attachGestures, gridRef, terrainWords, TILE } from './map.js'
+import { drawMap, attachGestures, gridRef, terrainWords, TILE, enemyName } from './map.js'
 import { moveBetween, reducedMotion } from './motion.js'
 
 const app = document.getElementById('app')
@@ -1492,6 +1492,21 @@ async function tent(token) {
       // finger does.
       onPan: (dx, dy) => { scroll.scrollLeft -= dx; scroll.scrollTop -= dy },
       onOrder: unlessSkipped((unit, x, y) => addLine(`${unit.name} to ${gridRef(x, y)}`)),
+      // At an enemy: an attack on it, in the words the order reader reads
+      // ("Warriors attack enemy swordsmen 1"). Several on the tile are fought
+      // together (ruled 2026-11-30): the order names the first (in sight
+      // first), and the hint says the others are fought too.
+      onAttack: unlessSkipped((unit, foes) => {
+        const [first, ...others] = foes
+        const called = enemyName(first)
+        // (A name two of the enemy share, such as "enemy troops", is told
+        // apart by the square.)
+        const shared = (state.view.enemies ?? []).filter(e => enemyName(e) === called).length > 1
+        const line = `${unit.name} attack ${called}${shared ? ` at ${gridRef(first.position.x, first.position.y)}` : ''}`
+        const rest = [...new Set(others.map(enemyName))]
+        const list = rest.length <= 1 ? rest.join('') : `${rest.slice(0, -1).join(', ')} and ${rest.at(-1)}`
+        addLine(line, rest.length ? `${line}, and ${list} who stand with them` : line)
+      }),
       onPlace: unlessSkipped((x, y) => { state.place = { x, y }; state.flash = null; renderHint() })
     })
     if (keepScroll) { scroll.scrollLeft = left; scroll.scrollTop = top }
@@ -1726,7 +1741,7 @@ async function tent(token) {
       hint.innerHTML = `<span>Added to your orders: <strong>${esc(state.flash)}</strong></span>`
     } else if (state.picked) {
       const unit = state.view.own.find(u => u.id === state.picked)
-      hint.innerHTML = `<span><strong>${esc(unit?.name)}</strong> picked: tap a place, or drag them there.</span><button class="btn btn-quiet" type="button" id="unpick">Let go</button>`
+      hint.innerHTML = `<span><strong>${esc(unit?.name)}</strong> picked: tap a place to march there, or an enemy to attack.</span><button class="btn btn-quiet" type="button" id="unpick">Let go</button>`
       document.getElementById('unpick').addEventListener('click', () => { state.picked = null; renderMap(); renderHint() })
     } else if (state.place) {
       const ref = gridRef(state.place.x, state.place.y)
@@ -1740,19 +1755,19 @@ async function tent(token) {
         (finished ? '' : `<button class="btn btn-quiet" type="button" id="use-place">Add to orders</button>`)
       document.getElementById('use-place')?.addEventListener('click', () => addText(ref))
     } else {
-      hint.innerHTML = finished ? '<span>The battle is over.</span>' : '<span>Tap one of your units, then a place, to order it there.</span>'
+      hint.innerHTML = finished ? '<span>The battle is over.</span>' : '<span>Tap one of your units, then a place or an enemy.</span>'
     }
   }
 
   // ── Orders from the map ──
-  function addLine(line) {
+  function addLine(line, said = line) {
     state.draft = state.draft.replace(/\s+$/, '')
     state.draft = state.draft ? `${state.draft}\n${line}` : line
     saveDraft(token, state.draft)
     state.picked = null
     state.stack = null
     state.place = null
-    state.flash = line
+    state.flash = said
     state.readback = null
     state.editing = true
     state.tab = 'orders'
@@ -1819,6 +1834,7 @@ async function tent(token) {
         <div class="bars">${meter('Men', u.strength, u.maxStrength)}${meter('Morale', u.morale, 100)}${meter('Wind', u.stamina, u.staminaPool)}</div>
         ${officerLine(u)}
         <p class="unit-order"><strong>Orders:</strong> ${esc(u.order)}${u.shootsTo ? esc(u.holdingFire ? '; holding fire' : `; shoots at enemies within ${u.shootsTo} m`) : ''}</p>
+        ${u.now ? `<p class="unit-order unit-now"><strong>Now:</strong> ${esc(u.now)}.</p>` : ''}
         <div class="flags">${flags(u)}</div>
         ${v.battle.status === 'finished' || u.broken ? '' : `<div style="display: flex; gap: 8px; flex-wrap: wrap">
           <button class="btn btn-quiet" type="button" data-pick="${esc(u.id)}">${u.id === state.picked ? 'Picked on the map' : 'Pick on the map'}</button>

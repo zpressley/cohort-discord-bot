@@ -1762,5 +1762,102 @@ test('a turn that comes in while you wait on the other player is watched with on
     await p.waitForFunction((t) => document.querySelector('.bar-glance')?.textContent !== t, turn, { timeout: 5000 })
     assert.equal(await watching(p), false, 'nothing is hidden while he writes')
     assert.ok(await hudShown(p))
+
+// ── Why a unit is not doing what you ordered (ruled 2026-11-30) ──
+// Zach's field: Crownhill, Germania against the Berbers, he is red; the
+// Warriors sent to F6-NE, where the enemy stands. After two turns the
+// Warriors are in the ford beside it; enemy blue men stand alone on one
+// tile, enemy slingers and swordsmen 1 together on another.
+async function crownhillTent(store, turns) {
+  const token = (await store.muster({ opponent: 'computer', side: 'red', map: 'crownhill', kind: 'pitched', faction: 'germania', enemyFaction: 'berbers', seed: 7 })).seats.red
+  for (let i = 0; i < turns; i++) await store.submit(token, i === 0 ? 'warriors to F6-NE' : '')
+  return token
+}
+// Tap the middle of a tile on the map, as the map draws it.
+async function tapTile(p, x, y) {
+  const at = await p.evaluate(([x, y]) => {
+    const scroll = document.getElementById('map-scroll')
+    const svg = scroll.querySelector('svg')
+    let m = svg.getScreenCTM()
+    const sx = 26 + x * 24 + 12
+    const sy = 26 + y * 24 + 12
+    // (Scrolled into view first.)
+    const box = scroll.getBoundingClientRect()
+    scroll.scrollLeft += (m.a * sx + m.e) - (box.left + box.width / 2)
+    scroll.scrollTop += (m.d * sy + m.f) - (box.top + box.height / 2)
+    svg.closest('#map-scroll').scrollIntoView({ block: 'nearest' })
+    m = svg.getScreenCTM()
+    return { x: m.a * sx + m.e, y: m.d * sy + m.f }
+  }, [x, y])
+  await p.mouse.click(at.x, at.y)
+}
+const enemyTile = (store, token, id) => store.view(token).enemies.find(e => e.id === id).position
+
+test('on a phone, a unit fighting beside a place the enemy holds says so on its card, under its order, with no sideways scroll', { skip }, async () => {
+  await withApp(async ({ base, browser, errors, store }) => {
+    const token = await crownhillTent(store, 3)
+    const p = await page(browser, errors, { width: 390, height: 844 })
+    await p.goto(`${base}/b/${token}`)
+    await p.waitForSelector('#map-scroll svg')
+    await p.click('[data-tab="army"]')
+    const card = p.locator('.unit-card', { hasText: 'Warriors' })
+    assert.match(await card.locator('.unit-order', { hasText: 'Orders:' }).textContent(), /marching to F6-NE/)
+    const now = await card.locator('.unit-now').textContent()
+    assert.match(now, /^Now: .*hold F6-NE, where you sent them; your Warriors fight enemy .* in the ford\.$/)
+    // A card with no news looks as it did.
+    assert.equal(await p.locator('.unit-card', { hasText: 'Axemen' }).locator('.unit-now').count(), 0)
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no sideways scroll')
+    const box = await card.locator('.unit-now').boundingBox()
+    assert.ok(box.x >= 0 && box.x + box.width <= 390, 'the line fits the phone')
+    if (process.env.NOW_SHOT) {
+      await card.scrollIntoViewIfNeeded()
+      await p.screenshot({ path: process.env.NOW_SHOT })
+    }
+  })
+})
+
+test('tap a unit, then an enemy: the orders say attack that enemy, not march to its tile', { skip }, async () => {
+  await withApp(async ({ base, browser, errors, store }) => {
+    const token = await crownhillTent(store, 2)
+    const p = await page(browser, errors, { width: 390, height: 844 })
+    await p.goto(`${base}/b/${token}`)
+    await p.waitForSelector('#map-scroll svg')
+    assert.match(await p.textContent('#map-hint'), /Tap one of your units, then a place or an enemy/)
+    await p.click('[data-tab="army"]')
+    await p.click('[data-pick="red_warriors"]')
+    assert.match(await p.textContent('#map-hint'), /Warriors picked: tap a place to march there, or an enemy to attack/)
+    const at = enemyTile(store, token, 'blue_blue_men')
+    await tapTile(p, at.x, at.y)
+    assert.equal(await p.inputValue('#orders'), 'Warriors attack enemy blue men')
+    assert.equal((await p.textContent('#map-hint')).trim(), 'Added to your orders: Warriors attack enemy blue men')
+    // A tap on empty ground still marches there.
+    await p.click('[data-tab="army"]')
+    await p.click('[data-pick="red_axemen"]')
+    await tapTile(p, 12, 30)
+    assert.match(await p.inputValue('#orders'), /\nAxemen to [A-Z]\d+-(NW|NE|SW|SE)$/)
+    await p.click('#read-back')
+    await p.waitForSelector('.readback')
+    assert.equal(await p.locator('.question').count(), 0, 'the reader understands both')
+  })
+})
+
+test('tap a unit, then a tile with several enemies: one attack order, no question, and the words say it is all of them', { skip }, async () => {
+  await withApp(async ({ base, browser, errors, store }) => {
+    const token = await crownhillTent(store, 2)
+    const p = await page(browser, errors, { width: 390, height: 844 })
+    await p.goto(`${base}/b/${token}`)
+    await p.waitForSelector('#map-scroll svg')
+    await p.click('[data-tab="army"]')
+    await p.click('[data-pick="red_warriors"]')
+    const at = enemyTile(store, token, 'blue_swordsmen_1')
+    assert.deepEqual(enemyTile(store, token, 'blue_slingers'), at, 'two enemies on one tile')
+    await tapTile(p, at.x, at.y)
+    assert.equal(await p.locator('[data-stack]').count(), 0, 'no "Which one?"')
+    assert.equal(await p.inputValue('#orders'), 'Warriors attack enemy slingers')
+    assert.equal((await p.textContent('#map-hint')).trim(), 'Added to your orders: Warriors attack enemy slingers, and enemy swordsmen 1 who stand with them')
+    await p.click('#read-back')
+    await p.waitForSelector('.readback')
+    assert.equal(await p.locator('.question').count(), 0)
+    assert.match(await p.textContent('#panel-body'), /Note: Enemy swordsmen 1 stand with enemy slingers: Warriors will fight them all/)
   })
 })
