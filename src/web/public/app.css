@@ -60,6 +60,44 @@ a { color: var(--accent); }
 .chip { font-size: 12px; font-weight: 600; padding: 3px 8px; border: 1px solid var(--ink); white-space: nowrap; }
 .chip-dark { background: var(--ink); color: var(--on-ink); }
 
+/* The tent's bar (ruled 2026-11-30): its middle is a button that opens the
+ * battle's words (the sheet). A desktop shows the name and the full line,
+ * and the kind of battle after it; a phone one row, 48 px: the turn and
+ * the time, and under them the kind of battle (and night, once near). */
+#bar { position: relative; }
+button.bar-title {
+  flex: 1 1 auto; min-height: 44px; padding: 0 6px; margin: -4px 0;
+  border: none; background: transparent; color: var(--ink); font: inherit; cursor: pointer;
+  justify-content: center;
+}
+.bar-title .bar-glance { display: none; }
+.bar-kind u { text-decoration-style: dotted; text-underline-offset: 3px; }
+.bar-title .bar-kind { color: var(--ink); }
+.bar-title .bar-kind::before { content: " · "; color: var(--ink-soft); }
+.bar-title .bar-kind:empty { display: none; }
+.bar-title .bar-line { max-width: 100%; }
+.battle-sheet {
+  position: absolute; left: 8px; right: 8px; top: calc(100% + 4px); z-index: 20;
+  max-width: 480px; margin: 0 auto; padding: 14px 16px;
+  background: var(--panel-raised); border: 1px solid var(--ink); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+  display: flex; flex-direction: column; gap: 8px; font-size: 14px; text-align: left;
+}
+.battle-sheet[hidden] { display: none; }
+.battle-sheet p { margin: 0; }
+.sheet-name strong { font-family: var(--font-display); font-size: 18px; }
+.sheet-ground { border-left: 4px solid var(--objective); padding-left: 10px; }
+@media (max-width: 899px) {
+  .bar:has(#bar-more) { padding: 1px 10px; padding-top: max(1px, env(safe-area-inset-top)); gap: 8px; min-height: 48px; }
+  .bar:has(#bar-more) > a { margin: 0; }
+  button.bar-title { margin: 0; line-height: 1.25; }
+  .bar-title strong, .bar-title .bar-full { display: none; }
+  .bar-title .bar-line { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+  .bar-title .bar-glance { display: block; font-size: 14px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bar-title .bar-kind { display: block; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bar-title .bar-kind::before { content: none; }
+  .bar-night { color: var(--ink); font-weight: 600; }
+}
+
 /* ── The tent ────────────────────────────────────── */
 .tent { flex: 1; display: flex; flex-wrap: wrap; align-content: flex-start; min-height: 0; }
 .map-wrap { position: relative; flex: 999 1 560px; min-width: 0; background: var(--paper); display: flex; flex-direction: column; }
@@ -104,6 +142,14 @@ a { color: var(--accent); }
   .panel-body { overflow: auto; }
   /* The ground to fight for: one line. */
   .ground-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+
+/* Watching the movement (ruled 2026-11-30): only the map, filling the
+ * screen, while the units move; then everything comes back (app.js). */
+.watching .bar, .watching .ground-line, .watching .panel, .watching .map-tools,
+.watching .map-find, .watching .map-hint, .watching #ground-marks { display: none !important; }
+@media (max-width: 899px) {
+  .watching .map-scroll, .watching .map-wrap.tall .map-scroll { height: 100vh; height: 100dvh; }
 }
 .tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-bottom: 1px solid var(--rule); }
 .tabs button {
