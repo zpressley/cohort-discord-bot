@@ -540,7 +540,12 @@ const ORDERS_READ = {
   ground: 'the ground to fight for',
   // A line the grammar could not read at all, or only its unit.
   notRead: (line, examples) => `I don't follow "${line}". Orders read like: ${examples.join(' · ')}`,
-  notReadFor: (who, rest, examples) => `I know ${who}, but I don't follow what you want of them: "${rest}". Orders read like: ${examples.join(' · ')}`,
+  // Who is understood, but not what: "I know you mean all your units, ...".
+  notReadFor: (who, rest, examples) => `I know you mean ${who}, but I don't follow what they should do: "${rest}".` + (examples.length ? ` Orders read like: ${examples.join(' · ')}` : ''),
+  // Every unit he has, as a question names them.
+  everyone: 'all your units',
+  // "all units enemy": the verb left out. Answered by a tap (attack, hold).
+  aboutEnemy: (who) => `What should ${who} do about the enemy?`,
   // "everyone else hold" with no one else named.
   othersAlone: (said, example) => `"${said}" means every unit not named in your other orders, and no other is named. Name the others first: "${example}".`,
   // Keeping with another unit: the engine has no such order.
@@ -927,3 +932,37 @@ CAMP.carrying = 'They march at half their pace and fight worse for it, and your 
 // The verdict's reason, when the days ran out (combat/tables.js,
 // CAMP.MAX_DAYS).
 BATTLE_OVER.why['the days ran out'] = 'the days ran out with neither army beaten'
+
+// ── What a unit is doing now (the Army tab's "Now" line) ──
+// Ruled 2026-11-30 ("why my warriors are not attacking the enemy yet"): a
+// unit's card says what it is doing now and, when it is not what he
+// ordered, why (web/nowLine.js; "How the unit card's 'now' line was
+// built"). Built only from what his side knows; an enemy his side has not
+// seen is never named.
+const NOW = {
+  // The ground a unit stands or fights on, where it matters: [in/on, the ...].
+  ground: { ford: ['in', 'the ford'], forest: ['in', 'the woods'], marsh: ['in', 'the marsh'], river: ['in', 'the river'], hill: ['on', 'the high ground'], bridge: ['on', 'the bridge'] },
+  unseen: 'an enemy you cannot see',
+  // Sent to a place an enemy stands on: a unit never enters it.
+  held: (enemy, place) => `${enemy} hold ${place}, where you sent them`,
+  heldFight: (enemy, place, unit, others, from) => `${enemy} hold ${place}: your ${unit} fight them${others ? ` and ${others}` : ''} ${from ? `from ${from}` : 'from where they stand'}`,
+  heldFightOthers: (enemy, place, unit, foes, at) => `${enemy} hold ${place}, where you sent them; your ${unit} fight ${foes}${at ? ` ${at}` : ''}`,
+  heldWait: (enemy, place, unit) => `${enemy} hold ${place}, where you sent them: your ${unit} can get no nearer`,
+  // An enemy (or a unit of his own) in the way.
+  inTheWay: (enemy, unit) => `${enemy} stand in the way: your ${unit} can get no further`,
+  inTheWayFight: (enemy, unit, others, from) => `${enemy} stand in the way: your ${unit} fight them${others ? ` and ${others}` : ''} ${from ? `from ${from}` : 'where they stand'}`,
+  friendInTheWay: (friend, unit) => `your ${friend} are in the way: your ${unit} can get no further`,
+  fighting: (foes, at) => `fighting ${foes}${at ? ` ${at}` : ''}`,
+  underFire: (by) => `under fire from ${by}`,
+  slow: (at) => `slow going ${at}`,
+  packed: 'slowed by packed ranks'
+}
+module.exports.NOW = NOW
+
+// An attack on one of several enemies on one tile (ruled 2026-11-30: "300
+// men in a small space can't be selectively attacked"): the read-back says
+// that the others are fought too. `others` a list of ids.
+const ATTACK_STACK = {
+  note: (unit, enemy, others) => `${both(others)} stand with ${enemy}: ${unit} will fight them all`
+}
+module.exports.ATTACK_STACK = ATTACK_STACK

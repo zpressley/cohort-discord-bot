@@ -18,7 +18,7 @@
 //
 // Context is one side's own view: { map, units, enemies }.
 
-const { parseLine, tidy } = require('./grammar')
+const { parseLine, tidy, EVERYONE_SOURCE } = require('./grammar')
 const { resolveIntents, resolveUnitsWide } = require('./resolve')
 const { detectFeatures } = require('../engine/map/features')
 const { readWithAi } = require('./aiReader')
@@ -53,7 +53,8 @@ function joinContinued(lines) {
 
 function grammarIntents(lines, context = null) {
   const intents = []
-  const options = context ? readOptions(context) : {}
+  // (No AI here: an unclear piece is cut away from the clear ones.)
+  const options = context ? { ...readOptions(context), apart: true } : {}
   const pieces = context ? joinContinued(lines).flatMap(line => splitLine(line, context, options)) : joinContinued(lines)
   for (const line of pieces) {
     const parsed = readLine(line, options)
@@ -89,7 +90,8 @@ function readOptions(context) {
   return { names: [...names, ...places, ...(context.ground ?? []).map(g => g.name)] }
 }
 
-const WHO_START = /^(?:every(?:one|body)(?:\s+else)?|all(?:\s+units|\s+others|\s+the\s+rest|\s+but\b.*|\s+except\b.*)?|(?:the\s+)?(?:rest|others)|the\s+army)\b/i
+// Everyone, in any of its words (grammar.js, EVERYONE), or the rest.
+const WHO_START = new RegExp(`^(?:${EVERYONE_SOURCE}|all\\s+(?:others|the\\s+rest)|(?:the\\s+)?(?:rest|others))\\b`, 'i')
 
 // Does this piece begin with one of his units, or the rest of them?
 function startsWithUnit(piece, units) {
@@ -99,7 +101,10 @@ function startsWithUnit(piece, units) {
   if (moved && moved[1] !== piece && startsWithUnit(moved[1].replace(/^(?:the|our|my)\s+/i, ''), units)) return true
   const words = piece.split(/\s+/)
   for (let k = Math.min(4, words.length - 1); k >= 1; k--) {
-    if (resolveUnitsWide(words.slice(0, k).join(' '), units).units.length > 0) return true
+    const head = words.slice(0, k).join(' ')
+    // (No name runs over a full stop: "dig in. Archers" begins "dig".)
+    if (/[.;]\s/.test(head)) continue
+    if (resolveUnitsWide(head, units).units.length > 0) return true
   }
   return false
 }
@@ -132,16 +137,27 @@ function splitLine(line, context, options, seen = new Map()) {
     return seen.get(piece)
   }
   if (!text || text.length > MAX_SPLIT) return [text]
+  // (Each rest of the line is cut once, too: `seen.cuts`.)
+  seen.cuts ??= new Map()
+  if (seen.cuts.has(text)) return seen.cuts.get(text)
+  let out
   try {
-    return cutLine(text, context, options, seen, whole)
+    out = cutLine(text, context, options, seen, whole)
   } catch {
-    return [text]
+    out = [text]
   }
+  seen.cuts.set(text, out)
+  return out
 }
 
 function cutLine(text, context, options, seen, whole) {
   if (whole(text)) return [text]
   const units = context.units ?? []
+  seen.unclear ??= new Map()
+  const unclear = (piece) => {
+    if (!seen.unclear.has(piece)) seen.unclear.set(piece, unclearPiece(piece, units, options))
+    return seen.unclear.get(piece)
+  }
   // Cut at a comma, "and", a full stop, or between two words, wherever the
   // rest begins with a unit; the first cut that leaves every piece an order.
   const cuts = []
@@ -156,12 +172,26 @@ function cutLine(text, context, options, seen, whole) {
       const left = text.slice(0, cut.at).trim()
       const right = text.slice(cut.after).trim()
       if (!left || !right || !startsWithUnit(right, units)) continue
-      if (!whole(left)) continue
+      // At a comma or "and", a piece that says who and not what ("all
+      // units enemy, skirmishers hold") is cut off and asked about alone:
+      // one unclear piece does not throw away the clear ones.
+      // (Only with no AI to read it: with one, the whole line goes to the AI,
+      // which reads what the grammar cannot.)
+      const fits = (piece) => whole(piece) || (pass && options.apart === true && unclear(piece))
+      if (!fits(left)) continue
       const rest = splitLine(right, context, options, seen)
-      if (rest.every(whole)) return [left, ...rest]
+      if (rest.every(fits) && [left, ...rest].some(whole)) return [left, ...rest]
     }
   }
   return [text]
+}
+
+// A piece that begins with who and is not read, two words or more: cut off
+// from the clear pieces beside it, to be asked about (or read by the AI).
+function unclearPiece(piece, units, options) {
+  if (piece.split(/\s+/).length < 2 || !startsWithUnit(piece, units)) return false
+  const parsed = readLine(piece, options)
+  return parsed.kind === 'ask' && !parsed.tangled
 }
 
 // Phrases the grammar handles that contain "and" or a comma.
@@ -199,7 +229,9 @@ async function interpretText(text, context, { ai } = {}) {
 }
 
 async function readText(text, context, ai) {
-  const options = readOptions(context)
+  // With no AI, an unclear piece of a line is cut away from the clear ones
+  // ("all units enemy, skirmishers hold"), so that the clear ones stand.
+  const options = { ...readOptions(context), apart: !ai }
   const lines = joinContinued(String(text).split(/\n|;/).map(l => l.trim()).filter(Boolean))
     .flatMap(line => splitLine(line, context, options))
   // The units his orders name, for "everyone else" in any of them.
@@ -228,6 +260,8 @@ async function readText(text, context, ai) {
   if (hard.length === 0) return { ...fromGrammar, source: 'grammar' }
 
   const fromAi = await readWithAi(ai, hard.map(h => h.line).join('\n'), context)
+  // The AI missing or failing: read by the grammar alone, as with no AI.
+  if (!fromAi && ai) return readText(text, context, null)
   const rest = fromAi
     ? resolveIntents(fromAi.intents, withNamed)
     : resolveIntents(hard.map(h => h.parsed), withNamed)
