@@ -21,6 +21,7 @@ const { sides } = require('../engine/world')
 const { gridLabel } = require('../engine/map/grid')
 const { detectFeatures } = require('../engine/map/features')
 const { isGridRef } = require('../engine/map/grid')
+const { MOVEMENT_COSTS, IMPASSABLE } = require('../engine/map/terrain')
 const { staminaPool } = require('../engine/combat/ratings')
 const { missileRangeMetres } = require('../engine/combat/ranged')
 const { fateChances, perOfficer, woundReason, exposureFromEvents } = require('../engine/veterans')
@@ -66,6 +67,11 @@ const { PARLEY } = T
 const TERRAIN_CODES = {
   plains: 'p', road: 'r', hill: 'h', forest: 'f', marsh: 'm', river: 'w', ford: 'd', bridge: 'b'
 }
+// What each kind of ground costs to march over, by its letter in the map's
+// rows, as the engine marches (engine/map/terrain.js); null where no unit
+// can go. The same for every side, and nothing secret: the browser finds
+// the way a counter is drawn moving between turns from it (motion.js).
+const MOVE_COSTS = Object.fromEntries(Object.entries(TERRAIN_CODES).map(([name, code]) => [code, (MOVEMENT_COSTS[name] ?? 1) >= IMPASSABLE ? null : (MOVEMENT_COSTS[name] ?? 1)]))
 
 const SCENARIO_TITLES = {
   'meeting-battle': 'the meeting battle',
@@ -1418,7 +1424,7 @@ function createBattleStore({ dir = null, storage = null, ai = null, now = () => 
       battle: atGame
         ? { ...line, turn: game.playerTurn + 1, minutes: game.minutesElapsed, sides: sides(battle.world), timeLimitMinutes: game.spec.timeLimitMinutes ?? null, turnLimit: game.spec.turnLimit ?? null, dayMinutes: game.spec.dayMinutes ?? null, ...(game.day ? { day: game.day } : {}) }
         : { ...line, sides: sides(battle.world), timeLimitMinutes: game.spec.timeLimitMinutes ?? null, turnLimit: game.spec.turnLimit ?? null, dayMinutes: game.spec.dayMinutes ?? null, ...(game.day ? { day: game.day } : {}) },
-      map: { name: map.name, width: map.width, height: map.height, squareTiles: 4, terrain, landmarks },
+      map: { name: map.name, width: map.width, height: map.height, squareTiles: 4, terrain, landmarks, moveCosts: MOVE_COSTS },
       own,
       fallen,
       enemies,

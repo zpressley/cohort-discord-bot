@@ -7842,3 +7842,207 @@ Checks: `npm test` 1258 pass, 7 skipped; `npm run test:browser --
 --trace off` 41 pass; `npm run soak` every battle ends. Phone screenshots of the
 map, the Army tab and the dispatch with two units of no word were looked
 at (390 by 844).
+
+## Rulings, November 30, 2026 (the movement follows the ground)
+
+Zach, November 30, 2026:
+
+> "Animation needs to follow terrain."
+
+### How the movement was made to follow the ground (Claude's choices, open to change)
+
+**What moves along a way.** Every counter that moved between two views
+(`public/motion.js`, `moveBetween`): his own units, enemies in sight in
+both, enemies last seen in both, broken units running and units pushed
+back alike. The counter goes along a way over the ground from the tile his
+map showed it on to the tile it shows it on now: by the road when the road
+is the cheapest way, over a river only at a ford or a bridge, round ground
+no unit can enter. It keeps a steady speed along its way (each keyframe's
+offset is its share of the way's length), under the same ease-in-out over
+the same time as before (2 s; 2.8 s watched on the clear screen), so a
+longer way moves faster. A unit that did not move does not move; a unit
+newly sighted still fades in, one lost from sight still fades to its "last
+seen" mark; the rings and the words for losses, breaking and destruction
+are as they were. With reduced motion, nothing moves, as before. The
+verdict's replay slider already moves through `moveBetween`, and its views
+carry the same map and costs, so it follows the ground too (the replay
+shows the whole truth after the battle, so nothing is told there that the
+step's own view does not already show).
+
+**How the way is found: in the browser, from what it is shown.** `wayOver
+(map, from, to)` in `motion.js`, a pure function of the view's map and two
+tiles: A* over the map's tiles, the four steps the engine takes
+(`engine/movement/pathfinding.js`), each tile costing what the engine
+charges to enter it (`engine/map/terrain.js`, `MOVEMENT_COSTS`: plains 1,
+road 0.5, hill 1.5, woods 2, marsh 3, ford 1.5, bridge 0.5, river not at
+all). Units of either side are never gone round, only the ground, so two
+units going from the same tile to the same tile take the same way. The
+tile it is shown ending on is entered whatever it is. Then the corners of
+the steps are cut where the straight cut, sampled eight times a tile,
+stays on ground no dearer than the dearest tile of the stretch it replaces
+and at most six tiles long: a way along the road keeps to the road, a way
+over open ground is drawn straight, and no cut crosses water.
+
+**The costs have one home.** The server sends them with the map in every
+seat's view, `map.moveCosts`, keyed by the map's terrain letters, `null`
+where no unit can go (`battles.js`, `MOVE_COSTS`, built from the engine's
+`MOVEMENT_COSTS` and `IMPASSABLE`). The same for every side, nothing
+secret. Nothing is copied into the browser. With no costs in a view (an
+old tab), the straight line.
+
+**Not the true path.** The view does not carry the path a unit took, and
+nothing was added to carry it: an enemy's true path, or a far unit's when
+the Commander only has word of it by rider, is something his side has not
+seen (fog of war is held on the server). The way drawn is a way it could
+have gone between two places he knew. The other reading: send his own
+units' true paths (the engine's moves for units he saw throughout) and use
+the found way only for the enemy. Not taken: it is more for the server to
+hold and send each turn, its "saw throughout" rule is a new thing to get
+right under fog of war, and the found way is nearly always the one taken,
+since the engine marches by the same costs. If he wants his own units to
+show exactly the way they went, that is the change to make.
+
+**Bounded.** The search keeps to a box round the two ends, padded by 16
+tiles or by as far again as the ends are apart (so a river whose crossing
+is well up or down it is still found), and gives up after 5,000 tiles; its
+working room (typed arrays the size of the map) is made once per map and
+reused, and ways are kept per map and (from, to), so a stack or a replay
+finds each once. Where no way is found, or the search gives up, or either
+end is off the map, the counter goes in a straight line; nothing throws.
+
+**Stacks.** The counter of a unit sharing a tile is drawn a few pixels off
+(`map.js`, `shift`); each mover now carries its offset (`data-shift`), and
+the counter moves from its offset in the old stack to its offset in the
+new one along the way.
+
+**Measured.**
+
+- The way-finding alone, Node on this machine, Greywater (80 by 80 tiles),
+  400 random pairs a round: twenty ways in 0.3 to 2 ms once warm; a single
+  way 0.01 to 0.06 ms at the median.
+- In the page (headless Chromium, 390x844, device scale 2, touch),
+  Greywater, twenty fresh ways from 14 to 20 tiles long: at 4x slowed CPU
+  1.1 to 11.8 ms once warm (56.6 ms the first time on a cold page, while
+  the browser compiles it); at 6x 1.5 to 5.7 ms warm (37.7 ms cold). The
+  search runs before the movement starts, so it delays the start, never a
+  frame of the movement.
+- Frame times during the watched movement on Greywater, three turns of
+  "everyone advance" with 10, 17 and 18 units on the map, at 1x, 4x and
+  6x: 16.7 ms at the median and 16.7 to 16.8 ms at the 95th percentile, 60
+  frames a second, as before. The worst single frame, and the worst gap
+  between the click and the first moving frame, were the same with the
+  straight line (measured both ways in the same run): 33 to 133 ms at 6x
+  either way, the turn's new map being drawn.
+
+Tests: `src/web/tests/ways.test.js` (the costs in the view; by the ford;
+by the bridge; keeps to the road; round ground no unit can cross; the
+straight line where there is no way; the same way for the same ends;
+twenty ways on Greywater in a few milliseconds) and two browser tests in
+`src/web/browser/battle.browser.js` (a unit that crossed a river is never
+drawn over the water, only over the ford, sampled every frame, and ends
+exactly on its tile; with reduced motion nothing moves).
+
+Guesses, and the readings not taken:
+
+- "Follow terrain" read as: the way follows the ground the engine marches
+  by (roads cheap, rivers only at crossings, nothing through what cannot
+  be entered). The other reading: also slow down in woods and marsh along
+  the way (speed by ground, not steady). Not taken: the task asked for a
+  steady speed, and a counter crawling through a wood and racing down a
+  road in one 2-second movement reads oddly.
+- Four steps, as the engine walks, then cut corners, rather than an
+  eight-step search: the same costs the engine uses, and the corner-cut
+  makes it look like a march, not a staircase.
+- The test of a unit crossing a river on Crownhill draws it, the turn
+  before, on the far bank (the tab's kept picture of the turn before), as
+  "Watch the turn again" plays it, rather than waiting for a real battle
+  to bring one over in a turn: the same drawing, and a test that does not
+  turn on how a battle falls out.
+
+### How far units were made findable on a phone (Claude's choices, open to change)
+
+The ruling is above ("Rulings, November 30, 2026 (units sent far go
+silent)"). Zach's words, November 30, 2026: "Units sent on long missions
+are seemingly lost forever. I sent two units around to flank and they are
+gone and have not heard from them". What was left after that ruling was
+built: on a phone (390 by 844) the far units sat at or past the edge of
+the map's window with their labels cut off, and "Your army" did not bring
+them into view.
+
+What was found (Crownhill, a Commander on the field, the Axemen and the
+Spearmen sent on wide flank marches, turn 10; the map's window is 390 by
+354 px):
+
+- "Your army" centred on the **average** of his units, not the middle of
+  them: with the Axemen far north and the Spearmen far south-east, the
+  average lay 3.5 tiles below the middle, and the Axemen's label ended up
+  at the window's top edge, cut.
+- It worked out the zoom from the **whole window**, though the buttons at
+  its head, the tools down its right side and the hint at its foot cover
+  about a third of it, and it left out the labels, which are as wide as
+  160 px ("Spearmen, no word for 50 min").
+- A label is drawn where its unit is; nothing kept it inside the window,
+  or inside the map where the map ends short of the window (zoomed out to
+  the whole field, the Spearmen's label ran off the map's right edge).
+
+What was built (all in `src/web/public/app.js` and `app.css`; nothing
+animates):
+
+- **"Your army"** finds the part of the window nothing covers (measured
+  from the buttons and the hint on the page, so phone and desktop alike),
+  zooms out in steps of 5% until every unit of his, the ones with no word
+  at their last known places among them, fits there with room for its
+  label (estimated from its words, 11 px type), down to the whole field
+  at the least; then puts the middle of them in the middle of that part.
+  If even the whole field does not fit it clear of the hint, then clear
+  of the buttons only, then anywhere in the window. On the replay above
+  it zooms from 633 px to 325 px wide (the whole field) and every unit
+  and every label is whole in the window.
+- **A label partly out of the window is moved in** until it is whole (4
+  px from the edge), on every scroll and every drawing of the map; a
+  label wholly out of the window is left where it is. The window's edge
+  here is also the map's own edge where the map ends inside the window.
+- **When a turn comes back and he has not moved the map himself:** at
+  the zoom he has, all his units if they fit the window (clear of the
+  buttons), else his **main body**; never the empty ground between two
+  groups. His units are taken in groups (each within 6 tiles of another
+  of the group); the main body is the biggest group, and of two as big,
+  the one he rides with. The same is how the map comes back to the army
+  from "the whole field" and where it opens when the army and the ground
+  to fight for do not fit together.
+- **A mark at the window's edge** for each group of his units out of the
+  window and away from every unit of his in it: which way they lie and
+  their names ("↑ Axemen", "Axemen and Spearmen", "3 units" for more,
+  the word the map's labels use). It is quieter than the marks for the
+  ground to fight for (thin rule, softer ink, not bold), 44 px tall, and
+  moved along the edge off a mark already there. A tap brings that group
+  into view at the zoom he has. Units just over the edge next to others
+  in the window get no mark: the window already shows where they are.
+
+Guesses, and the readings not taken:
+
+- "Least surprising" after a turn was read as **keep his zoom, and move
+  only to show his army**, as the suggestion in the task said. The other
+  reading: zoom out after every turn until the whole army fits, as "Your
+  army" does. Not taken: he would lose the zoom he chose each turn, and on
+  a phone the whole field is too small to read; "Your army" is one tap.
+- The main body is the **biggest group**, not where the Commander is. The
+  other reading: always centre on the Commander's unit (that is "You").
+- Groups are cut at **6 tiles** apart, about the distance at which a
+  unit is no longer "with" the others on a phone's window at the usual
+  zoom (15 px a tile, 26 tiles across). A guess, not measured further.
+- A label is moved in only when **part** of it is in the window. The
+  other reading: pull in the labels of units wholly out of the window
+  too. Not taken: a name at the edge with no counter under it would read
+  as a unit there; the marks do that job.
+
+Checks: `npm test` 1258 pass, 7 skipped; `npm run test:browser --
+--trace off` 44 pass. New browser tests: "on a phone, one tap on "Your army"
+brings every one of your units into the window, a far unit with no word
+among them"; "on a phone, a unit of yours out of the window and away from
+the rest has a mark at the window's edge with its name, and a tap on it
+brings it into view"; "a label at the edge of the window is wholly inside
+it". The test of the map following his army after a turn now asks that
+his army is in the window or a mark points to it, not that the window is
+on the average of his units. Screenshots before and after at 390 by 844
+were looked at.

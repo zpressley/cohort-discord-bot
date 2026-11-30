@@ -251,8 +251,9 @@ function sharedText(group) {
 }
 
 // The counters (their labels are sharedLabels'). Each in a wrapper that
-// names it (`mover`: whose, which, whether seen, and where), for the
-// movement between turns (motion.js): only what this view already holds.
+// names it (`mover`: whose, which, whether seen, where, and its offset in
+// its stack), for the movement between turns (motion.js): only what this
+// view already holds.
 function drawUnits(list, opts) {
   const byTile = new Map()
   for (const u of list) {
@@ -264,7 +265,7 @@ function drawUnits(list, opts) {
   for (const group of byTile.values()) {
     group.forEach((u, i) => {
       const selected = opts.selectedId === u.id
-      out.push(`<g class="mover" data-side="${opts.own ? 'own' : 'enemy'}" data-unit="${esc(u.id)}" data-seen="${opts.ghost ? 0 : 1}" data-x="${u.position.x}" data-y="${u.position.y}">` +
+      out.push(`<g class="mover" data-side="${opts.own ? 'own' : 'enemy'}" data-unit="${esc(u.id)}" data-seen="${opts.ghost ? 0 : 1}" data-x="${u.position.x}" data-y="${u.position.y}" data-shift="${i * 5}">` +
         counter(u, { ...opts, ghost: opts.ghost, commander: opts.commanderId === u.id, selected, nameAbove: selected && !opts.ghost ? u.name : null, shift: i * 5, k: opts.k ?? 1 }) + '</g>')
     })
   }
